@@ -42,7 +42,7 @@ def test_health_and_origin_security_guard(tmp_path: Path):
         assert r_health.status_code == 200
         data = r_health.json()
         assert data["status"] == "ok"
-        assert data["version"] == "0.1.0"
+        assert data["version"] == "0.2.0"
         assert data["keyring_available"] is True
 
         # 2. Mutating requests with evil origin are blocked with 403

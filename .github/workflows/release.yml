@@ -82,7 +82,7 @@ jobs:
             echo "Forbidden entry detected in $ARCHIVE_NAME" >&2
             exit 1
           fi
-          unzip -Z1 "$ARCHIVE_NAME" | head -n 40
+          unzip -Z1 "$ARCHIVE_NAME"
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

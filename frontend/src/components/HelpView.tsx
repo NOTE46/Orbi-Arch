@@ -1,4 +1,4 @@
-import { Cpu, Keyboard, Package, ShieldCheck } from 'lucide-react';
+import { Activity, Copy, Cpu, GitCompareArrows, Keyboard, Package, Route, ShieldCheck, Terminal } from 'lucide-react';
 
 export interface HelpViewProps {
   onNewSession: () => void;
@@ -12,26 +12,45 @@ const SHORTCUTS = [
   { label: 'Hide or show the right Inspector panel', key: 'I' },
   { label: 'Clear selection, exit LLD to HLD, or exit full-screen', key: 'Esc' },
   { label: 'Open LLD on a container or jump to external node', key: 'Double-click' },
-  { label: 'Reposition any node (saved automatically; use Reset Layout to restore)', key: 'Drag' },
+  { label: 'Reposition any node (saved automatically; reset via toolbar)', key: 'Drag' },
+];
+
+const CLI_COMMANDS = [
+  {
+    cmd: 'orbi-arch scan . --open',
+    desc: 'Scan the repo, store the session locally, start the 127.0.0.1 server, and open the graph directly in your browser.',
+  },
+  {
+    cmd: 'orbi-arch check .',
+    desc: 'Evaluate repo-root .orbiarch.toml rules (exit 0 pass or absent config, 1 violation, 2 invalid config).',
+  },
+  {
+    cmd: 'orbi-arch diff HEAD~1 HEAD --format markdown',
+    desc: 'Diff verified graphs via clean temporary git worktrees and emit compact PR comment Markdown.',
+  },
 ];
 
 const PRIVACY_POINTS = [
-  'Backend binds strictly to 127.0.0.1:8000 (never exposed to LAN).',
-  '.env, private keys, credentials, node_modules, and symlink escapes are hard-blocked.',
-  'API keys are write-only in your OS Credential Manager — never saved in SQLite or exposed to the browser.',
-  'Cloud models receive only structural metadata (file paths, symbols, import graph) — never raw source code.',
+  'Server binds strictly to 127.0.0.1 (loopback only, never exposed to LAN) with Origin CSRF protection.',
+  'Offline Tree-sitter AST parsing runs locally at 0 tokens; .env, private keys, node_modules, and symlink escapes are blocked.',
+  'API keys are write-only in your OS Credential Manager — never stored in SQLite or returned to the browser.',
+  'Optional local (Ollama / llama.cpp) or cloud AI receives structural metadata only — never raw source code.',
 ];
 
 export function HelpView({ onNewSession, onOpenSettings, onOpenLanguages }: HelpViewProps) {
   return (
     <div className="h-full overflow-y-auto px-6 py-8 md:px-10">
       <div className="mx-auto max-w-4xl space-y-6">
-        {/* Header Row */}
-        <header className="flex flex-wrap items-end justify-between gap-4 pb-2 border-b border-line">
+        <header className="flex flex-wrap items-end justify-between gap-4 pb-3 border-b border-line">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-fg">Help &amp; Reference</h1>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl font-semibold tracking-tight text-fg">Help &amp; Reference</h1>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-elevated text-muted border border-line">
+                v0.2.0
+              </span>
+            </div>
             <p className="text-xs sm:text-sm text-muted mt-1">
-              A quick guide to scanning repositories, reading architecture graphs, and keeping your code private.
+              Local-first HLD/LLD architecture maps, 0-token graph analysis, rule checks, and Git diffs.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -56,154 +75,176 @@ export function HelpView({ onNewSession, onOpenSettings, onOpenLanguages }: Help
           </div>
         </header>
 
-        {/* Section 1 — Quick Start */}
+        {/* Navigating the Graph */}
         <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Quick Start</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-accent">01</span>
-                <span className="text-[11px] font-medium text-muted">Scan a repo</span>
-              </div>
-              <h3 className="text-sm font-semibold text-fg">Point &amp; Analyze</h3>
-              <p className="text-xs text-muted leading-relaxed">
-                Paste a local folder path or public GitHub URL. Scans are strictly read-only — target code is never executed or modified.
-              </p>
-            </div>
-            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-accent">02</span>
-                <span className="text-[11px] font-medium text-muted">Explore HLD to LLD</span>
-              </div>
-              <h3 className="text-sm font-semibold text-fg">Navigate Modules</h3>
-              <p className="text-xs text-muted leading-relaxed">
-                Inspect high-level subsystems (or individual modules on flat repos). Double-click any box or click Open LLD to zoom into files and symbols.
-              </p>
-            </div>
-            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-accent">03</span>
-                <span className="text-[11px] font-medium text-muted">Add AI when needed</span>
-              </div>
-              <h3 className="text-sm font-semibold text-fg">Enhance with 2-Tier AI</h3>
-              <p className="text-xs text-muted leading-relaxed">
-                Works out of the box with 0 tokens using local Tree-sitter AST parsing. Configure a local or cloud model in Settings anytime for summaries and inferred links.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 2 — How to Read the Graph */}
-        <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">How to Read the Graph</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Navigating the Graph</h2>
           <div className="bg-surface border border-line rounded-xl p-5 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="border border-line rounded-lg p-3.5 space-y-2 bg-canvas">
+              <div className="border border-line rounded-lg p-3.5 space-y-1.5 bg-canvas">
                 <div className="flex items-center gap-2">
                   <div className="w-8 border-t-2 border-verified" />
                   <span className="text-xs font-semibold text-verified">Verified Edge (AST)</span>
                 </div>
                 <p className="text-xs text-muted leading-relaxed">
-                  Solid green line swatch — proven directly from static imports. Click any edge to see exact file:line evidence and jump to VS Code or GitHub.
+                  Solid green line — proven from static imports. Click an edge to inspect <code className="font-mono text-fg">file:line</code> evidence and jump straight to VS Code or GitHub.
                 </p>
               </div>
-
-              <div className="border border-line rounded-lg p-3.5 space-y-2 bg-canvas">
+              <div className="border border-line rounded-lg p-3.5 space-y-1.5 bg-canvas">
                 <div className="flex items-center gap-2">
                   <div className="w-8 border-t-2 border-dashed border-inferred" />
-                  <span className="text-xs font-semibold text-inferred">Inferred Edge (AI)</span>
+                  <span className="text-xs font-semibold text-inferred">Inferred Edge (Optional AI)</span>
                 </div>
                 <p className="text-xs text-muted leading-relaxed">
-                  Dashed amber line swatch — runtime relationships (API calls, webhooks, DB traffic) suggested by the Strong-tier model with a written reason. Never overwrites Verified edges.
+                  Dashed amber line — runtime relationships suggested by the optional Strong-tier model with a reason. Never modifies or replaces Verified edges.
                 </p>
               </div>
-
-              <div className="border border-line rounded-lg p-3.5 space-y-2 bg-canvas">
-                <div className="flex items-center gap-2">
-                  <span className="rounded border border-dashed border-line px-1.5 py-0.5 text-[10px] text-muted font-mono">external</span>
-                  <span className="text-xs font-semibold text-fg">External Boundary Nodes</span>
-                </div>
+              <div className="border border-line rounded-lg p-3.5 space-y-1.5 bg-canvas">
+                <span className="text-xs font-semibold text-fg">HLD Overview &amp; LLD Drill-Down</span>
                 <p className="text-xs text-muted leading-relaxed">
-                  Dashed border chip — files outside the current subsystem in LLD view. Double-click or click Jump to switch containers, or toggle Hide external.
+                  Start at the high-level container overview, then double-click any container (or click Open LLD) to inspect files, symbols, and external boundaries. Test files stay isolated in <span className="font-mono text-fg">Tests</span>.
                 </p>
               </div>
-
-              <div className="border border-line rounded-lg p-3.5 space-y-2 bg-canvas">
-                <div className="flex items-center gap-2">
-                  <span className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] text-fg font-medium">Tests</span>
-                  <span className="text-xs font-semibold text-fg">Independent Tests</span>
-                </div>
+              <div className="border border-line rounded-lg p-3.5 space-y-1.5 bg-canvas">
+                <span className="text-xs font-semibold text-fg">Focus &amp; Re-scan</span>
                 <p className="text-xs text-muted leading-relaxed">
-                  Test files are grouped into a standalone Tests container so file counts and language percentages stay accurate without adding test-import clutter to production arrows.
+                  Click any node or edge to dim unrelated modules and focus on direct neighbors. Use <strong className="text-fg">Re-scan</strong> in the header to refresh code truth while preserving dragged positions and custom renames.
                 </p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Section 3 — Language Packs & AI Models */}
+        {/* Analysis, Rules & Diff Drawer (v0.2.0) */}
         <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Language Packs &amp; AI Models</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-surface border border-line rounded-xl p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Analysis, Rules &amp; Diff Drawer</h2>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-accent border border-line">v0.2.0</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
               <div className="flex items-center gap-2">
-                <Package className="w-4 h-4 text-accent" />
-                <h3 className="text-sm font-semibold text-fg">Language Packs</h3>
+                <Activity className="w-4 h-4 text-accent shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Analysis Tab</h3>
               </div>
               <p className="text-xs text-muted leading-relaxed">
-                Prebuilt offline Tree-sitter grammars (<span className="text-fg font-medium">Python, TypeScript/JS, C/C++, Java, Go, Rust, C#</span>) are managed on demand in <span className="text-fg font-medium">Settings &rarr; Languages</span> (install or remove anytime; zero silent background downloads).
-              </p>
-              <p className="text-xs text-muted leading-relaxed">
-                Repos using uninstalled languages still map files cleanly and show a reminder banner to install the pack for verified AST edges and lower token usage.
+                Inspect Tarjan circular dependencies with <strong className="text-fg">Highlight Loop</strong>, rank coupling via the Hotspots table (<span className="font-mono text-fg">Ca</span>, <span className="font-mono text-fg">Ce</span>, Instability <span className="font-mono text-fg">I</span>, Blast Radius), and trace connections with the <strong className="text-fg">Shortest Path</strong> finder.
               </p>
             </div>
-
-            <div className="bg-surface border border-line rounded-xl p-5 space-y-3">
+            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
               <div className="flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-accent" />
-                <h3 className="text-sm font-semibold text-fg">2-Tier AI &amp; Local Models</h3>
+                <ShieldCheck className="w-4 h-4 text-verified shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Rules Tab</h3>
               </div>
-              <ul className="text-xs text-muted space-y-2 leading-relaxed">
-                <li>
-                  <strong className="text-fg">Fast tier:</strong> generates plain-English module/file summaries (cached locally by file SHA-256 so unchanged code is not re-analyzed).
-                </li>
-                <li>
-                  <strong className="text-fg">Strong tier:</strong> synthesizes high-level names and inferred runtime edges from structural metadata only.
-                </li>
-                <li>
-                  <strong className="text-fg">Local support:</strong> works with both <span className="text-fg font-mono">Ollama (:11434)</span> and <span className="text-fg font-mono">llama.cpp server (:8080)</span> OpenAI-compatible endpoints, plus OpenAI, Anthropic, and Custom endpoints.
-                </li>
-              </ul>
+              <p className="text-xs text-muted leading-relaxed">
+                Evaluate repo-root <code className="font-mono text-fg">.orbiarch.toml</code> invariants (<code className="font-mono text-fg">max_cycles</code>, <code className="font-mono text-fg">max_fan_out</code>, and <code className="font-mono text-fg">forbid</code> edges) against verified imports, with one-click canvas violation highlights.
+              </p>
+            </div>
+            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <GitCompareArrows className="w-4 h-4 text-accent shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Diff Tab</h3>
+              </div>
+              <p className="text-xs text-muted leading-relaxed">
+                Compare local Git refs (<code className="font-mono text-fg">HEAD~1</code> to <code className="font-mono text-fg">HEAD</code>) using clean temporary worktrees without touching your working tree. Overlay added edges on the canvas and copy PR comment Markdown.
+              </p>
             </div>
           </div>
         </section>
 
-        {/* Section 4 — Controls, Shortcuts & Privacy */}
+        {/* Inspector & Coding-Agent Export */}
         <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Controls, Shortcuts &amp; Privacy</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Inspector &amp; Coding-Agent Export</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <Route className="w-4 h-4 text-accent shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Highlight Blast Radius</h3>
+              </div>
+              <p className="text-xs text-muted leading-relaxed">
+                From any selected container or file in the Inspector, trace all downstream dependents transitively impacted by a change and highlight them directly on the canvas.
+              </p>
+            </div>
+            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <Copy className="w-4 h-4 text-accent shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Copy Refactor Context</h3>
+              </div>
+              <p className="text-xs text-muted leading-relaxed">
+                Copy a compact Markdown snippet of the selected node or cycle, its 1-hop verified subgraph, and <code className="font-mono text-fg">file:line</code> evidence to paste straight into a coding agent prompt. Header <strong className="text-fg">Export</strong> also outputs Mermaid, SVG, 2x PNG, and JSON.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* CLI Quick Reference */}
+        <section className="space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">CLI Quick Reference</h2>
+          <div className="bg-surface border border-line rounded-xl p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Terminal className="w-4 h-4 text-accent shrink-0" />
+              <h3 className="text-sm font-semibold text-fg">Run Locally or in CI</h3>
+            </div>
+            <div className="space-y-2.5">
+              {CLI_COMMANDS.map(({ cmd, desc }) => (
+                <div key={cmd} className="p-3 rounded-lg border border-line bg-canvas space-y-1">
+                  <code className="block font-mono text-xs text-fg break-all select-text">{cmd}</code>
+                  <p className="text-xs text-muted leading-relaxed">{desc}</p>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted">
+              Common flags: <code className="font-mono text-fg">--scope hld|lld</code>, <code className="font-mono text-fg">--json</code>, <code className="font-mono text-fg">--port</code>, <code className="font-mono text-fg">--config</code>, <code className="font-mono text-fg">--repo</code>, and <code className="font-mono text-fg">--no-color</code>.
+            </p>
+          </div>
+        </section>
+
+        {/* Language Packs & Optional 2-Tier AI */}
+        <section className="space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Language Packs &amp; Optional AI</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <Package className="w-4 h-4 text-accent shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Offline Language Packs</h3>
+              </div>
+              <p className="text-xs text-muted leading-relaxed">
+                Manage prebuilt Tree-sitter grammars (<span className="text-fg font-medium">Python, TypeScript/JS, C/C++, Java, Go, Rust, C#</span>) in <span className="text-fg font-medium">Settings &rarr; Languages</span>. Zero silent background downloads.
+              </p>
+            </div>
+            <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-accent shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Optional 2-Tier AI</h3>
+              </div>
+              <p className="text-xs text-muted leading-relaxed">
+                Fast tier adds SHA-256 cached summaries; Strong tier suggests dashed inferred links. Supports <span className="font-mono text-fg">Ollama (:11434)</span>, <span className="font-mono text-fg">llama.cpp (:8080)</span>, OpenAI, Anthropic, and Custom endpoints.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Shortcuts & Privacy */}
+        <section className="space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Shortcuts &amp; Privacy</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-surface border border-line rounded-xl p-5 space-y-3">
               <div className="flex items-center gap-2">
-                <Keyboard className="w-4 h-4 text-accent" />
-                <h3 className="text-sm font-semibold text-fg">Canvas Controls &amp; Shortcuts</h3>
+                <Keyboard className="w-4 h-4 text-accent shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Canvas Shortcuts</h3>
               </div>
-              <div className="text-xs text-muted space-y-2.5">
+              <div className="text-xs text-muted space-y-2">
                 {SHORTCUTS.map(({ label, key }) => (
                   <div key={key} className="flex items-center justify-between gap-3">
                     <span>{label}</span>
-                    <kbd className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-fg">{key}</kbd>
+                    <kbd className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-fg shrink-0">{key}</kbd>
                   </div>
                 ))}
-                <div className="pt-1 text-[11px] text-muted border-t border-line">
-                  <strong className="text-fg">Toolbar &amp; Header:</strong> Full-screen, Hide Inspector, One-click <strong className="text-fg">Re-scan</strong> (preserves layout), <strong className="text-fg">Export</strong> (Mermaid, SVG, 2x PNG, JSON), edge styles (<strong className="text-fg">Curved / Stepped / Straight</strong>), or LLD <strong className="text-fg">Tree</strong> panel.
-                </div>
               </div>
             </div>
-
             <div className="bg-surface border border-line rounded-xl p-5 space-y-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-verified" />
-                <h3 className="text-sm font-semibold text-fg">Privacy &amp; Security Boundaries</h3>
+                <ShieldCheck className="w-4 h-4 text-verified shrink-0" />
+                <h3 className="text-sm font-semibold text-fg">Privacy &amp; Local-First Model</h3>
               </div>
               <ul className="text-xs text-muted space-y-2 leading-relaxed">
                 {PRIVACY_POINTS.map((pt, i) => (
