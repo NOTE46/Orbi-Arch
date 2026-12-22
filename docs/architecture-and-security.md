@@ -98,8 +98,8 @@ All 10 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py
 
 ## Performance Budget, Testing & Release Packaging
 
-- **Initial JS bundle budget:** `frontend/dist/assets/index-*.js` must stay `<= 105 KiB` (`107,520` bytes) gzipped level 9 (currently `93.02 KiB` / `95,249` bytes).
+- **Initial JS bundle budget:** `frontend/dist/assets/index-*.js` must stay `<= 105 KiB` (`107,520` bytes) gzipped level 9 (currently `93.10 KiB` / `95,337` bytes).
 - **Lazy-loaded frontend chunks:** `ArchitectureCanvas`, `AnalysisDrawer`, `refactorContext`, `SettingsView`, `HelpView`, `exportGraph`, and `layout`.
-- **Test suite:** updated `pytest` suite under `backend/tests/`.
+- **Test suite:** `68` passing `pytest` tests under `backend/tests/`.
 - **Local release archive (`orbi-arch-local-v0.2.0.zip`):** includes `backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`, `frontend/dist/`, `start-orbi.ps1`, `README.md`, `LICENSE` (if present), and `docs/ci-pr-comment.yml`; excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
 - **Release workflow (`.github/workflows/release.yml`):** uses Node-24-ready actions (`actions/checkout@v6`, `actions/setup-python@v6`, `actions/setup-node@v6`, `softprops/action-gh-release@v3`). `.gitattributes` marks `/web export-ignore`.

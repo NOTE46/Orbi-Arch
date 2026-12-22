@@ -82,7 +82,7 @@ See [docs/cli-and-ci.md](docs/cli-and-ci.md) for all flags, exit codes, and the 
 | [Getting Started](docs/getting-started.md) | Install options, release zip, dev servers, Web UI walkthrough, shortcuts, optional AI config |
 | [CLI & CI](docs/cli-and-ci.md) | Full `orbi-arch` flags, exit codes (`0`/`1`/`2`), `--open`/`--port`, Git worktree diff, PR comment bot |
 | [Rules & Metrics](docs/rules-and-metrics.md) | `.orbiarch.toml` schema & recipes, Tarjan SCC, `Ca`/`Ce`/`I`, blast radius, shortest path |
-| [Architecture & Security](docs/architecture-and-security.md) | System diagram, 10-pack language matrix, HLD/LLD rollup, security boundaries, project layout, bundle budget (`93.02 KiB` / `105 KiB`) |
+| [Architecture & Security](docs/architecture-and-security.md) | System diagram, 10-pack language matrix, HLD/LLD rollup, security boundaries, project layout, bundle budget (`93.10 KiB` / `105 KiB`) |
 | [PR Comment Workflow](docs/ci-pr-comment.yml) | Copy-paste GitHub Actions template (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -109,7 +109,7 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-Main entry chunk (`frontend/dist/assets/index-*.js`) is capped at **105 KiB gzipped** (currently **93.02 KiB**); see [docs/architecture-and-security.md](docs/architecture-and-security.md) for the full breakdown.
+Main entry chunk (`frontend/dist/assets/index-*.js`) is capped at **105 KiB gzipped** (currently **93.10 KiB**); see [docs/architecture-and-security.md](docs/architecture-and-security.md) for the full breakdown.
 
 ---
 

@@ -20,7 +20,7 @@
 
 ## ORBI-ARCH의 장점
 
-- **0 토큰 오프라인 Tree-sitter AST 그래프**: 다운로드 가능한 7개 언어 팩(Python, TypeScript/JS, C/C++, Java, Go, Rust, C#)을 지원하며, 검증된 `file:line` 근거와 분리된 `Tests` 컨테이너를 제공합니다.
+- **0 토큰 오프라인 Tree-sitter AST 그래프**: 10개 온디맨드 언어 팩(Python, TypeScript/JS[Vue & Svelte SFC 포함], C/C++, Java, Go, Rust, C#, Kotlin, PHP, Dart)을 지원하며, 검증된 `file:line` 근거와 분리된 `Tests` 컨테이너를 제공합니다.
 - **인터랙티브 HLD -> LLD 캔버스**: 지연 로딩되는 **Analysis / Rules / Diff** 드로어를 통해 Tarjan 순환 의존성, `Ca`/`Ce`/`I` 핫스팟, Shortest Path, `.orbiarch.toml` 위반 항목, Git worktree diff 오버레이를 확인할 수 있습니다.
 - **인스펙터 및 코딩 에이전트 내보내기**: **Highlight Blast Radius**(전이적 하위 영향 범위 강조)와 **Copy Refactor Context**(검증된 1-hop Markdown + `file:line` 근거 복사)를 제공하며, **Mermaid**, **SVG**, **2x PNG**, **JSON** 내보내기를 지원합니다.
 - **표준 라이브러리 전용 `orbi-arch` CLI**(`scan`, `check`, `diff`)와 바로 적용 가능한 GitHub Actions PR 코멘트 봇([docs/ci-pr-comment.yml](../ci-pr-comment.yml))을 포함합니다.
@@ -84,7 +84,7 @@ reason = "UI layer must not depend directly on DB layer"
 | [Getting Started](../getting-started.md) | 설치 옵션, 릴리스 zip, 개발 서버, Web UI 둘러보기, 단축키, 선택형 AI 설정 |
 | [CLI & CI](../cli-and-ci.md) | 전체 `orbi-arch` 플래그, 종료 코드(`0`/`1`/`2`), `--open`/`--port`, Git worktree diff, PR 코멘트 봇 |
 | [Rules & Metrics](../rules-and-metrics.md) | `.orbiarch.toml` 스키마 및 레시피, Tarjan SCC, `Ca`/`Ce`/`I`, 영향 범위, 최단 경로 |
-| [Architecture & Security](../architecture-and-security.md) | 시스템 다이어그램, 7개 언어 팩 매트릭스, HLD/LLD 롤업, 보안 경계, 프로젝트 구조, 번들 예산(`93.02 KiB` / `105 KiB`) |
+| [Architecture & Security](../architecture-and-security.md) | 시스템 다이어그램, 10개 언어 팩 매트릭스, HLD/LLD 롤업, 보안 경계, 프로젝트 구조, 번들 예산(`93.10 KiB` / `105 KiB`) |
 | [PR Comment Workflow](../ci-pr-comment.yml) | 바로 복사해 사용할 수 있는 GitHub Actions 템플릿(`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -111,7 +111,7 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-메인 엔트리 청크(`frontend/dist/assets/index-*.js`)는 **gzip 기준 105 KiB** 이하로 제한됩니다(현재 **93.02 KiB**). 세부 내역은 [docs/architecture-and-security.md](../architecture-and-security.md)를 참고하세요.
+메인 엔트리 청크(`frontend/dist/assets/index-*.js`)는 **gzip 기준 105 KiB** 이하로 제한됩니다(현재 **93.10 KiB**). 세부 내역은 [docs/architecture-and-security.md](../architecture-and-security.md)를 참고하세요.
 
 ---
 

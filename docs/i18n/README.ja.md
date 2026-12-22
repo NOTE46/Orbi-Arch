@@ -20,7 +20,7 @@
 
 ## ORBI-ARCH を選ぶ理由
 
-- **0 トークンのオフライン Tree-sitter AST グラフ**：7 つのダウンロード可能な言語パック（Python、TypeScript/JS、C/C++、Java、Go、Rust、C#）に対応し、検証済みの `file:line` 根拠と分離された `Tests` コンテナを提供します。
+- **0 トークンのオフライン Tree-sitter AST グラフ**：10 個のオンデマンド言語パック（Python、TypeScript/JS［Vue & Svelte SFC を含む］、C/C++、Java、Go、Rust、C#、Kotlin、PHP、Dart）に対応し、検証済みの `file:line` 根拠と分離された `Tests` コンテナを提供します。
 - **インタラクティブな HLD -> LLD キャンバス**：遅延読み込みされる **Analysis / Rules / Diff** ドロワーを備え、Tarjan の循環依存検出、`Ca`/`Ce`/`I` ホットスポット、Shortest Path、`.orbiarch.toml` 違反、Git worktree 差分オーバーレイを確認できます。
 - **インスペクタとコーディングエージェント向けエクスポート**：**Highlight Blast Radius**（推移的な下流影響範囲の強調表示）と **Copy Refactor Context**（検証済み 1 ホップ Markdown + `file:line` 根拠のコピー）に加え、**Mermaid**、**SVG**、**2x PNG**、**JSON** のエクスポートに対応しています。
 - **標準ライブラリのみの `orbi-arch` CLI**（`scan`、`check`、`diff`）と、そのまま導入できる GitHub Actions の PR コメントボット（[docs/ci-pr-comment.yml](../ci-pr-comment.yml)）を同梱しています。
@@ -84,7 +84,7 @@ reason = "UI layer must not depend directly on DB layer"
 | [Getting Started](../getting-started.md) | インストール方法、リリース zip、開発サーバー、Web UI 解説、ショートカット、オプションの AI 設定 |
 | [CLI & CI](../cli-and-ci.md) | `orbi-arch` の全フラグ、終了コード（`0`/`1`/`2`）、`--open`/`--port`、Git worktree 差分、PR コメントボット |
 | [Rules & Metrics](../rules-and-metrics.md) | `.orbiarch.toml` スキーマとレシピ、Tarjan SCC、`Ca`/`Ce`/`I`、影響範囲、最短経路 |
-| [Architecture & Security](../architecture-and-security.md) | システム図、7 言語パックの対応表、HLD/LLD ロールアップ、セキュリティ境界、プロジェクト構成、バンドル予算（`93.02 KiB` / `105 KiB`） |
+| [Architecture & Security](../architecture-and-security.md) | システム図、10 言語パックの対応表、HLD/LLD ロールアップ、セキュリティ境界、プロジェクト構成、バンドル予算（`93.10 KiB` / `105 KiB`） |
 | [PR Comment Workflow](../ci-pr-comment.yml) | コピーして使える GitHub Actions テンプレート（`orbi-arch check` + `diff --format markdown`） |
 
 ---
@@ -111,7 +111,7 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-メインエントリーチャンク（`frontend/dist/assets/index-*.js`）の上限は **105 KiB（gzip 圧縮後）** です（現在は **93.02 KiB**）。内訳は [docs/architecture-and-security.md](../architecture-and-security.md) を参照してください。
+メインエントリーチャンク（`frontend/dist/assets/index-*.js`）の上限は **105 KiB（gzip 圧縮後）** です（現在は **93.10 KiB**）。内訳は [docs/architecture-and-security.md](../architecture-and-security.md) を参照してください。
 
 ---
 

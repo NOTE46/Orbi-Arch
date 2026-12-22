@@ -20,7 +20,7 @@
 
 ## Por qué ORBI-ARCH
 
-- **Grafo AST sin conexión de 0 tokens con Tree-sitter** en 7 paquetes de lenguaje descargables (Python, TypeScript/JS, C/C++, Java, Go, Rust, C#) con evidencia verificada `file:line` y un contenedor `Tests` aislado.
+- **Grafo AST sin conexión de 0 tokens con Tree-sitter** en 10 paquetes de lenguaje bajo demanda (Python, TypeScript/JS incl. Vue & Svelte SFC, C/C++, Java, Go, Rust, C#, Kotlin, PHP, Dart) con evidencia verificada `file:line` y un contenedor `Tests` aislado.
 - **Lienzo interactivo HLD -> LLD** con el panel lateral de carga diferida **Analysis / Rules / Diff** (ciclos de Tarjan, puntos críticos `Ca`/`Ce`/`I`, ruta más corta / Shortest Path, incumplimientos de `.orbiarch.toml` y superposiciones de diff en worktrees de Git).
 - **Inspector y exportación para agentes de código**: **Highlight Blast Radius** (impacto transitivo aguas abajo) y **Copy Refactor Context** (Markdown compacto y verificado a 1 salto + evidencia `file:line`), además de exportación a **Mermaid**, **SVG**, **2x PNG** y **JSON**.
 - **CLI `orbi-arch` basada solo en la biblioteca estándar de Python** (`scan`, `check`, `diff`) y bot listo para usar que comenta PRs en GitHub Actions ([docs/ci-pr-comment.yml](../ci-pr-comment.yml)).
@@ -84,7 +84,7 @@ Consulta [docs/cli-and-ci.md](../cli-and-ci.md) para ver todas las opciones, có
 | [Primeros pasos](../getting-started.md) | Opciones de instalación, zip de lanzamiento, servidores de desarrollo, recorrido por la UI web, atajos y configuración opcional de IA |
 | [CLI y CI](../cli-and-ci.md) | Opciones completas de `orbi-arch`, códigos de salida (`0`/`1`/`2`), `--open`/`--port`, diff con worktrees de Git y bot de comentarios de PR |
 | [Reglas y métricas](../rules-and-metrics.md) | Esquema y recetas de `.orbiarch.toml`, Tarjan SCC, `Ca`/`Ce`/`I`, radio de impacto y ruta más corta |
-| [Arquitectura y seguridad](../architecture-and-security.md) | Diagrama del sistema, matriz de 7 paquetes de lenguaje, consolidación HLD/LLD, límites de seguridad, estructura del proyecto y presupuesto del bundle (`93.02 KiB` / `105 KiB`) |
+| [Arquitectura y seguridad](../architecture-and-security.md) | Diagrama del sistema, matriz de 10 paquetes de lenguaje, consolidación HLD/LLD, límites de seguridad, estructura del proyecto y presupuesto del bundle (`93.10 KiB` / `105 KiB`) |
 | [Flujo de comentarios de PR](../ci-pr-comment.yml) | Plantilla lista para copiar y pegar de GitHub Actions (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -111,7 +111,7 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-El fragmento de entrada principal (`frontend/dist/assets/index-*.js`) tiene un límite de **105 KiB comprimido con gzip** (actualmente **93.02 KiB**); consulta [docs/architecture-and-security.md](../architecture-and-security.md) para ver el desglose completo.
+El fragmento de entrada principal (`frontend/dist/assets/index-*.js`) tiene un límite de **105 KiB comprimido con gzip** (actualmente **93.10 KiB**); consulta [docs/architecture-and-security.md](../architecture-and-security.md) para ver el desglose completo.
 
 ---
 

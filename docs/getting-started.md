@@ -85,19 +85,22 @@ This persists the session to `~/.orbi/orbi.db`, serves both the API and static U
 
 ## Install On-Demand Language Packs
 
-ORBI-ARCH ships **zero** bundled grammars and performs **no** silent background downloads. All 7 AST language packs are downloaded on demand and cached offline under `backend/.cache/treesitter`.
+ORBI-ARCH ships **zero** bundled grammars and performs **no** silent background downloads. All 10 AST language packs are downloaded on demand and cached offline under `backend/.cache/treesitter`.
 
 Open **Settings -> Languages** in the UI to install or remove packs:
 
 | Pack ID | Language | Extensions | Tree-sitter Grammar(s) |
 | --- | --- | --- | --- |
 | `python` | Python | `.py` | `python` |
-| `ts_js` | TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` | `typescript`, `tsx`, `javascript` |
+| `ts_js` | TypeScript / JavaScript (incl. Vue & Svelte SFC) | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.vue`, `.svelte` | `typescript`, `tsx`, `javascript` |
 | `c_cpp` | C / C++ | `.c`, `.h`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` | `c`, `cpp` |
 | `java` | Java | `.java` | `java` |
 | `go` | Go | `.go` | `go` |
 | `rust` | Rust | `.rs` | `rust` |
 | `csharp` | C# | `.cs` | `c_sharp` |
+| `kotlin` | Kotlin | `.kt`, `.kts` | `kotlin` |
+| `php` | PHP | `.php` | `php` |
+| `dart` | Dart | `.dart` | `dart` |
 
 If a scanned repository contains files for an uninstalled pack, AST edge extraction is skipped for those files and the scan reports a warning pointing to **Settings -> Languages**.
 

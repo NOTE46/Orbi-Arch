@@ -20,7 +20,7 @@
 
 ## Warum ORBI-ARCH
 
-- **Offline-AST-Graph mit 0 Tokens über Tree-sitter** für 7 herunterladbare Sprachpakete (Python, TypeScript/JS, C/C++, Java, Go, Rust, C#) mit verifizierten `file:line`-Nachweisen und einem isolierten `Tests`-Container.
+- **Offline-AST-Graph mit 0 Tokens über Tree-sitter** für 10 bedarfsgerecht herunterladbare Sprachpakete (Python, TypeScript/JS inkl. Vue & Svelte SFC, C/C++, Java, Go, Rust, C#, Kotlin, PHP, Dart) mit verifizierten `file:line`-Nachweisen und einem isolierten `Tests`-Container.
 - **Interaktive HLD -> LLD-Zeichenfläche** mit nachgeladenem **Analysis / Rules / Diff**-Drawer (Tarjan-Zyklen, `Ca`/`Ce`/`I`-Hotspots, kürzester Pfad / Shortest Path, `.orbiarch.toml`-Verstöße und Git-Worktree-Diff-Overlays).
 - **Inspektor & Export für Coding-Agents**: **Highlight Blast Radius** (transitive nachgelagerte Auswirkungen) und **Copy Refactor Context** (kompaktes, verifiziertes 1-Hop-Markdown + `file:line`-Nachweise) sowie Export als **Mermaid**, **SVG**, **2x PNG** und **JSON**.
 - **Ausschließlich auf der Python-Standardbibliothek basierende `orbi-arch`-CLI** (`scan`, `check`, `diff`) und sofort einsetzbarer PR-Kommentar-Bot für GitHub Actions ([docs/ci-pr-comment.yml](../ci-pr-comment.yml)).
@@ -84,7 +84,7 @@ Siehe [docs/cli-and-ci.md](../cli-and-ci.md) für alle Flags, Exit-Codes und den
 | [Erste Schritte](../getting-started.md) | Installationsoptionen, Release-ZIP, Dev-Server, Web-UI-Rundgang, Tastenkürzel und optionale KI-Konfiguration |
 | [CLI & CI](../cli-and-ci.md) | Alle `orbi-arch`-Flags, Exit-Codes (`0`/`1`/`2`), `--open`/`--port`, Git-Worktree-Diff und PR-Kommentar-Bot |
 | [Regeln & Metriken](../rules-and-metrics.md) | `.orbiarch.toml`-Schema & Rezepte, Tarjan-SCC, `Ca`/`Ce`/`I`, Wirkungsradius und kürzester Pfad |
-| [Architektur & Sicherheit](../architecture-and-security.md) | Systemdiagramm, 7-Pakete-Sprachmatrix, HLD/LLD-Rollup, Sicherheitsgrenzen, Projektstruktur und Bundle-Budget (`93.02 KiB` / `105 KiB`) |
+| [Architektur & Sicherheit](../architecture-and-security.md) | Systemdiagramm, 10-Pakete-Sprachmatrix, HLD/LLD-Rollup, Sicherheitsgrenzen, Projektstruktur und Bundle-Budget (`93.10 KiB` / `105 KiB`) |
 | [PR-Kommentar-Workflow](../ci-pr-comment.yml) | Copy-Paste-Vorlage für GitHub Actions (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -111,7 +111,7 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-Der Haupteinstiegs-Chunk (`frontend/dist/assets/index-*.js`) ist auf **105 KiB gzip-komprimiert** begrenzt (derzeit **93.02 KiB**); die vollständige Aufschlüsselung steht in [docs/architecture-and-security.md](../architecture-and-security.md).
+Der Haupteinstiegs-Chunk (`frontend/dist/assets/index-*.js`) ist auf **105 KiB gzip-komprimiert** begrenzt (derzeit **93.10 KiB**); die vollständige Aufschlüsselung steht in [docs/architecture-and-security.md](../architecture-and-security.md).
 
 ---
 

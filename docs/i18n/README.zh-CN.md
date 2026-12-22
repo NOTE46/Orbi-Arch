@@ -20,7 +20,7 @@
 
 ## 为什么选择 ORBI-ARCH
 
-- **零 Token 离线 Tree-sitter AST 依赖图**：覆盖 7 个可下载语言包（Python、TypeScript/JS、C/C++、Java、Go、Rust、C#），附带经过验证的 `file:line` 源码证据与独立的 `Tests` 容器。
+- **零 Token 离线 Tree-sitter AST 依赖图**：覆盖 10 个按需下载语言包（Python、TypeScript/JS 含 Vue & Svelte SFC、C/C++、Java、Go、Rust、C#、Kotlin、PHP、Dart），附带经过验证的 `file:line` 源码证据与独立的 `Tests` 容器。
 - **交互式 HLD -> LLD 画布**：集成按需懒加载的 **Analysis / Rules / Diff** 抽屉面板（Tarjan 循环依赖检测、`Ca`/`Ce`/`I` 热点指标、最短路径查找、`.orbiarch.toml` 违规项及 Git worktree 差异叠加视图）。
 - **检查器与编程代理导出**：支持 **Highlight Blast Radius**（高亮传递性下游影响范围）和 **Copy Refactor Context**（复制精简的 1 跳已验证 Markdown 与 `file:line` 证据），并支持导出 **Mermaid**、**SVG**、**2x PNG** 和 **JSON**。
 - **仅依赖标准库的 `orbi-arch` CLI**（`scan`、`check`、`diff`）以及即插即用的 GitHub Actions PR 评论机器人（[docs/ci-pr-comment.yml](../ci-pr-comment.yml)）。
@@ -84,7 +84,7 @@ reason = "UI layer must not depend directly on DB layer"
 | [Getting Started](../getting-started.md) | 安装方式、发布压缩包、开发服务器、Web UI 导览、快捷键及可选 AI 配置 |
 | [CLI & CI](../cli-and-ci.md) | 完整的 `orbi-arch` 参数、退出码（`0`/`1`/`2`）、`--open`/`--port`、Git worktree 差异对比及 PR 评论机器人 |
 | [Rules & Metrics](../rules-and-metrics.md) | `.orbiarch.toml` 规则定义与常用配方、Tarjan SCC、`Ca`/`Ce`/`I`、影响范围与最短路径 |
-| [Architecture & Security](../architecture-and-security.md) | 系统架构图、7 语言包支持矩阵、HLD/LLD 聚合逻辑、安全边界、项目目录结构与构建体积预算（`93.02 KiB` / `105 KiB`） |
+| [Architecture & Security](../architecture-and-security.md) | 系统架构图、10 语言包支持矩阵、HLD/LLD 聚合逻辑、安全边界、项目目录结构与构建体积预算（`93.10 KiB` / `105 KiB`） |
 | [PR Comment Workflow](../ci-pr-comment.yml) | 可直接复制使用的 GitHub Actions 模板（`orbi-arch check` + `diff --format markdown`） |
 
 ---
@@ -111,7 +111,7 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-主入口分包（`frontend/dist/assets/index-*.js`）的 gzip 体积上限为 **105 KiB**（当前为 **93.02 KiB**）；详细拆分请参阅 [docs/architecture-and-security.md](../architecture-and-security.md)。
+主入口分包（`frontend/dist/assets/index-*.js`）的 gzip 体积上限为 **105 KiB**（当前为 **93.10 KiB**）；详细拆分请参阅 [docs/architecture-and-security.md](../architecture-and-security.md)。
 
 ---
 
