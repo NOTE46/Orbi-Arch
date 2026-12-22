@@ -6,6 +6,7 @@ import datetime
 import posixpath
 import re
 import uuid
+from pathlib import Path
 from typing import Any
 
 from orbi.repo_adapter import resolve_local_repo
@@ -34,11 +35,61 @@ CATEGORY_KEYWORDS = {
 }
 
 
-def resolve_import_target(source_file: str, imp: RawImport, language: str, known_files: set[str]) -> str | None:
-    src_dir, mod = posixpath.dirname(source_file), imp.module
+_PUBSPEC_NAME_RE = re.compile(r"""^name:\s*['"]?([A-Za-z0-9_]+)['"]?\s*(?:#.*)?$""", re.MULTILINE)
+_KOTLIN_WILDCARD_CAP = 5
 
-    if language in ("typescript", "javascript"):
-        suffixes = ("", ".ts", ".tsx", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js", "/index.jsx")
+
+def _read_dart_package_name(root_path: Path) -> str:
+    pubspec = root_path / "pubspec.yaml"
+    try:
+        resolved_root = root_path.resolve()
+        if not pubspec.is_file() or pubspec.is_symlink():
+            return ""
+        if resolved_root not in pubspec.resolve().parents:
+            return ""
+        m = _PUBSPEC_NAME_RE.search(pubspec.read_text(encoding="utf-8", errors="replace"))
+        return m.group(1) if m else ""
+    except Exception:
+        return ""
+
+
+def _resolve_kotlin_wildcard(
+    source_file: str,
+    mod: str,
+    known_files: set[str],
+    file_namespaces: dict[str, str] | None = None,
+) -> list[str]:
+    pkg = mod[:-2] if mod.endswith(".*") else mod
+    if not pkg:
+        return []
+    pkg_dir = pkg.replace(".", "/")
+    matches: list[str] = []
+    for f in sorted(known_files):
+        if f == source_file or is_test_file(f) or not f.endswith((".kt", ".kts")):
+            continue
+        f_dir = posixpath.dirname(f)
+        if (file_namespaces and file_namespaces.get(f) == pkg) or f_dir == pkg_dir or f_dir.endswith("/" + pkg_dir):
+            matches.append(f)
+            if len(matches) >= _KOTLIN_WILDCARD_CAP:
+                break
+    return matches
+
+
+def resolve_import_target(
+    source_file: str,
+    imp: RawImport,
+    language: str,
+    known_files: set[str],
+    *,
+    dart_package_name: str = "",
+    file_namespaces: dict[str, str] | None = None,
+) -> str | None:
+    src_dir, mod = posixpath.dirname(source_file), imp.module
+    if not mod:
+        return None
+
+    if language in ("typescript", "javascript", "vue", "svelte"):
+        suffixes = ("", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".vue", ".svelte", "/index.ts", "/index.tsx", "/index.js", "/index.jsx")
 
         def _ts(bases: list[str]) -> str | None:
             for b in bases:
@@ -140,19 +191,73 @@ def resolve_import_target(source_file: str, imp: RawImport, language: str, known
         rel = mod.replace(".", "/")
         return next((f for f in sorted(known_files) if posixpath.dirname(f).endswith(rel)), None)
 
+    if language == "kotlin":
+        if mod.endswith(".*"):
+            matches = _resolve_kotlin_wildcard(source_file, mod, known_files, file_namespaces)
+            return matches[0] if matches else None
+        rel_base = mod.replace(".", "/")
+        for ext in (".kt", ".kts"):
+            rel = rel_base + ext
+            if rel in known_files:
+                return rel
+            for d in ("src/main/kotlin", "src/test/kotlin", "src", "app/src/main/kotlin"):
+                if (cand := posixpath.normpath(posixpath.join(d, rel))) in known_files:
+                    return cand
+        suffixes = (f"/{rel_base}.kt", f"/{rel_base}.kts")
+        return next((f for f in sorted(known_files) if f.endswith(suffixes)), None)
+
+    if language == "php":
+        if imp.is_relative:
+            rel_mod = mod.replace("\\", "/")
+            for cand in (posixpath.normpath(posixpath.join(src_dir, rel_mod)), posixpath.normpath(rel_mod.lstrip("/"))):
+                if cand in known_files:
+                    return cand
+            return None
+        clean = mod.strip("\\").replace("\\", "/")
+        if not clean:
+            return None
+        cands = [f"{clean}.php", *(posixpath.join(d, f"{clean}.php") for d in ("src", "app", "lib"))]
+        tail = clean.split("/", 1)[1] if "/" in clean else ""
+        if tail:
+            cands.extend([f"{tail}.php", *(posixpath.join(d, f"{tail}.php") for d in ("app", "src", "lib"))])
+        for cand in cands:
+            if cand in known_files:
+                return cand
+        lower_map = {f.lower(): f for f in sorted(known_files)}
+        for cand in cands:
+            if hit := lower_map.get(cand.lower()):
+                return hit
+        sfxs = (f"/{clean}.php",) + ((f"/{tail}.php",) if tail else ())
+        return next((f for f in sorted(known_files) if f.endswith(sfxs)), None)
+
+    if language == "dart":
+        if mod.startswith("dart:"):
+            return None
+        if mod.startswith("package:"):
+            rest = mod[8:]
+            if "/" not in rest:
+                return None
+            pkg, sub = rest.split("/", 1)
+            if dart_package_name and pkg != dart_package_name:
+                return None
+            cand = posixpath.normpath(posixpath.join("lib", sub))
+            return cand if cand in known_files else None
+        cand = posixpath.normpath(posixpath.join(src_dir, mod))
+        return cand if cand in known_files else None
+
     return None
 
 
 def is_test_file(rel_path: str) -> bool:
     parts = rel_path.lower().split("/")
-    if any(p in {"test", "tests", "__tests__", "spec", "specs", "e2e"} for p in parts[:-1]):
+    if any(p in {"test", "tests", "__tests__", "spec", "specs", "e2e", "integration_test"} for p in parts[:-1]):
         return True
     name = parts[-1]
     if name == "conftest.py" or name.startswith("test_") or name.endswith("_test.py"):
         return True
-    if ".test." in name or ".spec." in name or name.endswith("_test.go"):
+    if ".test." in name or ".spec." in name or name.endswith(("_test.go", "_test.dart")):
         return True
-    return name.endswith(("test.java", "tests.java", "test.cs", "tests.cs"))
+    return name.endswith(("test.java", "tests.java", "test.cs", "tests.cs", "test.kt", "tests.kt", "spec.kt", "test.php"))
 
 
 LAYER_INFO = {
@@ -279,19 +384,34 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
         for f in scan.files
     ]
 
+    dart_package_name = _read_dart_package_name(scan.repo.root_path) if any(f.language == "dart" for f in scan.files) else ""
+    file_namespaces = {f.rel_path: f.namespace for f in scan.files if f.namespace}
+
     lld_map: dict[str, dict[str, Any]] = {}
     for f in scan.files:
         if is_test_file(f.rel_path):
             continue
         for imp in f.imports:
-            target = resolve_import_target(f.rel_path, imp, f.language, known_files)
-            if not target or target == f.rel_path or is_test_file(target):
-                continue
-            pair_k = f"{f.rel_path}->{target}"
-            p = lld_map.setdefault(pair_k, {"source": f.rel_path, "target": target, "evidence": [], "lines": set()})
-            if imp.line not in p["lines"]:
-                p["lines"].add(imp.line)
-                p["evidence"].append(EdgeEvidence(file=f.rel_path, line=imp.line))
+            if f.language == "kotlin" and imp.module.endswith(".*"):
+                targets = _resolve_kotlin_wildcard(f.rel_path, imp.module, known_files, file_namespaces)
+            else:
+                target = resolve_import_target(
+                    f.rel_path,
+                    imp,
+                    f.language,
+                    known_files,
+                    dart_package_name=dart_package_name,
+                    file_namespaces=file_namespaces,
+                )
+                targets = [target] if target else []
+            for target in targets:
+                if not target or target == f.rel_path or is_test_file(target):
+                    continue
+                pair_k = f"{f.rel_path}->{target}"
+                p = lld_map.setdefault(pair_k, {"source": f.rel_path, "target": target, "evidence": [], "lines": set()})
+                if imp.line not in p["lines"]:
+                    p["lines"].add(imp.line)
+                    p["evidence"].append(EdgeEvidence(file=f.rel_path, line=imp.line))
 
     lld_edges = [
         VerifiedEdge(id=f"lld:{e['source']}->{e['target']}", scope="lld", source=e["source"], target=e["target"], label="imports", provenance="verified", evidence=e["evidence"])

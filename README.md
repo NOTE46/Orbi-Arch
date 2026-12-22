@@ -20,7 +20,7 @@
 
 ## Why ORBI-ARCH
 
-- **0-token offline Tree-sitter AST graph** across 7 downloadable language packs (Python, TypeScript/JS, C/C++, Java, Go, Rust, C#) with verified `file:line` evidence and an isolated `Tests` container.
+- **0-token offline Tree-sitter AST graph** across 10 on-demand language packs (Python, TypeScript/JS incl. Vue & Svelte SFC, C/C++, Java, Go, Rust, C#, Kotlin, PHP, Dart) with verified `file:line` evidence and an isolated `Tests` container.
 - **Interactive HLD -> LLD canvas** with the lazy-loaded **Analysis / Rules / Diff** drawer (Tarjan cycles, `Ca`/`Ce`/`I` hotspots, Shortest Path, `.orbiarch.toml` violations, and Git worktree diff overlays).
 - **Inspector & Coding-Agent Export**: **Highlight Blast Radius** (transitive downstream impact) and **Copy Refactor Context** (compact 1-hop verified Markdown + `file:line` evidence), plus **Mermaid**, **SVG**, **2x PNG**, and **JSON** export.
 - **Stdlib-only `orbi-arch` CLI** (`scan`, `check`, `diff`) and drop-in GitHub Actions PR comment bot ([docs/ci-pr-comment.yml](docs/ci-pr-comment.yml)).
@@ -82,7 +82,7 @@ See [docs/cli-and-ci.md](docs/cli-and-ci.md) for all flags, exit codes, and the 
 | [Getting Started](docs/getting-started.md) | Install options, release zip, dev servers, Web UI walkthrough, shortcuts, optional AI config |
 | [CLI & CI](docs/cli-and-ci.md) | Full `orbi-arch` flags, exit codes (`0`/`1`/`2`), `--open`/`--port`, Git worktree diff, PR comment bot |
 | [Rules & Metrics](docs/rules-and-metrics.md) | `.orbiarch.toml` schema & recipes, Tarjan SCC, `Ca`/`Ce`/`I`, blast radius, shortest path |
-| [Architecture & Security](docs/architecture-and-security.md) | System diagram, 7-pack language matrix, HLD/LLD rollup, security boundaries, project layout, bundle budget (`93.02 KiB` / `105 KiB`) |
+| [Architecture & Security](docs/architecture-and-security.md) | System diagram, 10-pack language matrix, HLD/LLD rollup, security boundaries, project layout, bundle budget (`93.02 KiB` / `105 KiB`) |
 | [PR Comment Workflow](docs/ci-pr-comment.yml) | Copy-paste GitHub Actions template (`orbi-arch check` + `diff --format markdown`) |
 
 ---

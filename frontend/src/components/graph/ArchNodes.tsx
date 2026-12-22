@@ -84,6 +84,11 @@ const LANG_BADGES: Record<string, string> = {
   go: 'go',
   rust: 'rs',
   csharp: 'c#',
+  kotlin: 'kt',
+  php: 'php',
+  dart: 'dart',
+  vue: 'vue',
+  svelte: 'svelte',
   other: 'code',
 };
 

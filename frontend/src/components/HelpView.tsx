@@ -208,7 +208,7 @@ export function HelpView({ onNewSession, onOpenSettings, onOpenLanguages }: Help
                 <h3 className="text-sm font-semibold text-fg">Offline Language Packs</h3>
               </div>
               <p className="text-xs text-muted leading-relaxed">
-                Manage prebuilt Tree-sitter grammars (<span className="text-fg font-medium">Python, TypeScript/JS, C/C++, Java, Go, Rust, C#</span>) in <span className="text-fg font-medium">Settings &rarr; Languages</span>. Zero silent background downloads.
+                Manage prebuilt Tree-sitter grammars (<span className="text-fg font-medium">Python, TypeScript/JS incl. Vue &amp; Svelte SFC, C/C++, Java, Go, Rust, C#, Kotlin, PHP, Dart</span>) in <span className="text-fg font-medium">Settings &rarr; Languages</span>. Zero silent background downloads.
               </p>
             </div>
             <div className="bg-surface border border-line rounded-xl p-4 space-y-2">

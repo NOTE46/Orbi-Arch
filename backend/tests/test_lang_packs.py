@@ -27,7 +27,7 @@ def test_catalog_and_isolated_install_delete_lifecycle(tmp_path: Path):
     """Test 1: Catalog consistency, strict grammar stem matching, and cache lifecycle."""
     # 1. Verify 7 packs in catalog
     pack_ids = [p["id"] for p in PACK_CATALOG]
-    assert pack_ids == ["python", "ts_js", "c_cpp", "java", "go", "rust", "csharp"]
+    assert pack_ids == ["python", "ts_js", "c_cpp", "java", "go", "rust", "csharp", "kotlin", "php", "dart"]
 
     # 2. Verify strict stem matching (c vs cpp vs c_sharp)
     assert _matches_grammar("tree_sitter_c", "c") is True
@@ -263,8 +263,8 @@ def test_fastapi_languages_endpoints_and_sse_warning(tmp_path: Path):
         r_get = client.get("/api/languages")
         assert r_get.status_code == 200
         packs = r_get.json()
-        assert len(packs) == 7
-        assert {p["id"] for p in packs} == {"python", "ts_js", "c_cpp", "java", "go", "rust", "csharp"}
+        assert len(packs) == 10
+        assert {p["id"] for p in packs} == {"python", "ts_js", "c_cpp", "java", "go", "rust", "csharp", "kotlin", "php", "dart"}
 
         # 2. Unknown pack 404
         r_404 = client.post("/api/languages/unknown/install", headers={"Origin": "http://127.0.0.1:5173"})

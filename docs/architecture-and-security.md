@@ -26,20 +26,24 @@ flowchart LR
 
 ## Language Packs & AST Extraction
 
-All 7 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py`) are **on-demand downloadable** offline grammars stored under `backend/.cache/treesitter`. There are zero silent background downloads; manage packs under **Settings -> Languages**.
+All 10 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py`) are **on-demand downloadable** offline grammars stored under `backend/.cache/treesitter`. There are zero silent background downloads; manage packs under **Settings -> Languages**.
 
 | Pack ID | Language | Extensions | Grammar(s) | Extracted Imports & Symbols |
 | --- | --- | --- | --- | --- |
 | `python` | Python | `.py` | `python` | `import` / `from ... import`, `class`, `function`, `method`, uppercase `const` (len > 1) |
-| `ts_js` | TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` | `typescript`, `tsx`, `javascript` | `import`, `export ... from`, `require(...)`, `class`, `function`, `method`, `interface`/`type` (as `const`), `lexical_declaration` (`const`) |
+| `ts_js` | TypeScript / JavaScript (incl. Vue & Svelte SFC) | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.vue`, `.svelte` | `typescript`, `tsx`, `javascript` | `import`, `export ... from`, `require(...)`, `class`, `function`, `method`, `interface`/`type` (as `const`), `lexical_declaration` (`const`) |
 | `c_cpp` | C / C++ | `.c`, `.h`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` | `c`, `cpp` | `#include`, `struct`/`class`, `function`, `#define` (`const`) |
 | `java` | Java | `.java` | `java` | `import`, `class`/`interface`/`enum`/`record`, `method` |
 | `go` | Go | `.go` | `go` | `import`, `function`, `method`, `type` (`class`) |
 | `rust` | Rust | `.rs` | `rust` | `mod` (without body), `use`, `struct`/`enum`/`trait` (`class`), `function`, `const` |
 | `csharp` | C# | `.cs` | `c_sharp` | `using`, `class`/`interface`/`struct`/`record`, `method` |
+| `kotlin` | Kotlin | `.kt`, `.kts` | `kotlin` | `import` (incl. alias `as` / wildcard `*`), `class`/`interface`/`object`/`enum`, `function`/`method` |
+| `php` | PHP | `.php` | `php` | `use` (incl. alias `as` / grouped `{...}`), static `include`/`include_once`/`require`/`require_once`, `class`/`interface`/`trait`/`enum`, `function`/`method` |
+| `dart` | Dart | `.dart` | `dart` | `import`/`export`/`part` (relative & `package:`; skips `dart:*`), `class`/`mixin`/`extension`/`enum`, top-level `function` |
 
+- **Vue & Svelte SFC delegation:** `.vue` and `.svelte` belong to the `ts_js` pack with zero extra grammar downloads. `<script>` blocks (including `<script setup>`, `lang="ts"`, `lang="tsx"`, and multiple blocks per file) delegate to the `javascript`/`typescript`/`tsx` parsers with 1-based line offsets mapped back to the full SFC file (full-file `line_count` and `sha256` preserved).
 - **Symbol cap:** maximum `15` symbols extracted per file.
-- **Secondary fallback extensions:** indexed only when `0` primary files are found, assigned `language="other"`, with no AST symbols or imports: `.rb`, `.php`, `.kt`, `.kts`, `.swift`, `.dart`, `.scala`, `.lua`, `.vue`, `.svelte`, `.html`, `.css`, `.sql`, `.sh`.
+- **Secondary fallback extensions:** indexed only when `0` primary files are found, assigned `language="other"`, with no AST symbols or imports: `.rb`, `.swift`, `.scala`, `.lua`, `.html`, `.css`, `.sql`, `.sh`.
 
 ## HLD / LLD Rollup (`backend/orbi/graph_builder.py`)
 
@@ -96,6 +100,6 @@ All 7 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py`
 
 - **Initial JS bundle budget:** `frontend/dist/assets/index-*.js` must stay `<= 105 KiB` (`107,520` bytes) gzipped level 9 (currently `93.02 KiB` / `95,249` bytes).
 - **Lazy-loaded frontend chunks:** `ArchitectureCanvas`, `AnalysisDrawer`, `refactorContext`, `SettingsView`, `HelpView`, `exportGraph`, and `layout`.
-- **Test suite:** `60` passing `pytest` tests.
+- **Test suite:** updated `pytest` suite under `backend/tests/`.
 - **Local release archive (`orbi-arch-local-v0.2.0.zip`):** includes `backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`, `frontend/dist/`, `start-orbi.ps1`, `README.md`, `LICENSE` (if present), and `docs/ci-pr-comment.yml`; excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
 - **Release workflow (`.github/workflows/release.yml`):** uses Node-24-ready actions (`actions/checkout@v6`, `actions/setup-python@v6`, `actions/setup-node@v6`, `softprops/action-gh-release@v3`). `.gitattributes` marks `/web export-ignore`.

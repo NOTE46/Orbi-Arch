@@ -9,7 +9,7 @@ from pathlib import Path
 import tree_sitter_language_pack as tslp
 from tree_sitter import Parser
 
-from orbi.extractors import extract_ast
+from orbi.extractors import extract_ast, extract_namespace, extract_sfc_scripts
 from orbi.lang_packs import DEFAULT_CACHE_DIR, EXT_TO_SPEC, SECONDARY_EXTENSIONS, is_grammar_installed
 from orbi.schema import RepoContext, ScannedFile, ScanResult
 from orbi.security import MAX_SCAN_FILES, is_blocked_dir, is_safe_repo_file, to_repo_rel_posix
@@ -84,16 +84,39 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
                 continue
 
             pack_id, language, grammar = EXT_TO_SPEC[ext]
-            if is_grammar_installed(grammar, c_dir):
+            symbols, imports, namespace = [], [], ""
+            if ext in (".vue", ".svelte"):
+                scripts = extract_sfc_scripts(text)
+                if not scripts:
+                    if not is_grammar_installed(grammar, c_dir):
+                        missing_packs_set.add(pack_id)
+                else:
+                    for blk_grammar, blk_code, line_offset in scripts:
+                        if is_grammar_installed(blk_grammar, c_dir):
+                            try:
+                                parser = _obtain_parser(blk_grammar)
+                                blk_bytes = blk_code.encode("utf-8")
+                                tree = parser.parse(blk_bytes)
+                                blk_syms, blk_imps = extract_ast(blk_grammar, tree.root_node, blk_bytes)
+                                for s in blk_syms:
+                                    if len(symbols) < 15:
+                                        symbols.append(s.model_copy(update={"line": s.line + line_offset}))
+                                for imp in blk_imps:
+                                    imports.append(imp.model_copy(update={"line": imp.line + line_offset}))
+                            except Exception:
+                                continue
+                        else:
+                            missing_packs_set.add(pack_id)
+            elif is_grammar_installed(grammar, c_dir):
                 try:
                     parser = _obtain_parser(grammar)
                     tree = parser.parse(raw_bytes)
                     symbols, imports = extract_ast(grammar, tree.root_node, raw_bytes)
+                    namespace = extract_namespace(grammar, tree.root_node)
                 except Exception:
-                    symbols, imports = [], []
+                    symbols, imports, namespace = [], [], ""
             else:
                 missing_packs_set.add(pack_id)
-                symbols, imports = [], []
 
             rel_posix = to_repo_rel_posix(root_path, file_path)
             line_count = max(1, len(text.splitlines()))
@@ -107,6 +130,7 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
                     line_count=line_count,
                     symbols=symbols,
                     imports=imports,
+                    namespace=namespace,
                 )
             )
 

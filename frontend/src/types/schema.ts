@@ -29,6 +29,11 @@ export type SupportedLanguage =
   | 'go'
   | 'rust'
   | 'csharp'
+  | 'kotlin'
+  | 'php'
+  | 'dart'
+  | 'vue'
+  | 'svelte'
   | 'other';
 
 // id is ALWAYS the repo-relative forward-slash file path, e.g. "src/services/order_service.py"

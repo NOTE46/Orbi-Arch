@@ -19,6 +19,11 @@ SupportedLanguage = Literal[
     "go",
     "rust",
     "csharp",
+    "kotlin",
+    "php",
+    "dart",
+    "vue",
+    "svelte",
     "other",
 ]
 
@@ -135,6 +140,7 @@ class ScannedFile(BaseModel):
     line_count: int = Field(ge=1)
     symbols: list[CodeSymbol] = Field(default_factory=list)
     imports: list[RawImport] = Field(default_factory=list)
+    namespace: str = ""
 
 
 class ScanResult(BaseModel):

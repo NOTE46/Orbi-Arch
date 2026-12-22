@@ -16,6 +16,11 @@ const LANG_META: Record<string, { label: string; color: string }> = {
   go: { label: 'Go', color: '#00add8' },
   rust: { label: 'Rust', color: '#dea584' },
   csharp: { label: 'C#', color: '#178600' },
+  kotlin: { label: 'Kotlin', color: '#a97bff' },
+  php: { label: 'PHP', color: '#4f5d95' },
+  dart: { label: 'Dart', color: '#00b4ab' },
+  vue: { label: 'Vue', color: '#41b883' },
+  svelte: { label: 'Svelte', color: '#ff3e00' },
   other: { label: 'Other', color: '#8b93a7' },
 };
 

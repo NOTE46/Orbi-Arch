@@ -14,12 +14,15 @@ DEFAULT_CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "treesit
 
 PACK_CATALOG: list[dict[str, Any]] = [
     {"id": "python", "label": "Python", "extensions": [".py"], "grammars": ["python"]},
-    {"id": "ts_js", "label": "TypeScript / JavaScript", "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"], "grammars": ["typescript", "tsx", "javascript"]},
+    {"id": "ts_js", "label": "TypeScript / JavaScript", "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"], "grammars": ["typescript", "tsx", "javascript"]},
     {"id": "c_cpp", "label": "C / C++", "extensions": [".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"], "grammars": ["c", "cpp"]},
     {"id": "java", "label": "Java", "extensions": [".java"], "grammars": ["java"]},
     {"id": "go", "label": "Go", "extensions": [".go"], "grammars": ["go"]},
     {"id": "rust", "label": "Rust", "extensions": [".rs"], "grammars": ["rust"]},
     {"id": "csharp", "label": "C#", "extensions": [".cs"], "grammars": ["c_sharp"]},
+    {"id": "kotlin", "label": "Kotlin", "extensions": [".kt", ".kts"], "grammars": ["kotlin"]},
+    {"id": "php", "label": "PHP", "extensions": [".php"], "grammars": ["php"]},
+    {"id": "dart", "label": "Dart", "extensions": [".dart"], "grammars": ["dart"]},
 ]
 
 EXT_TO_SPEC: dict[str, tuple[str, SupportedLanguage, str]] = {
@@ -27,6 +30,8 @@ EXT_TO_SPEC: dict[str, tuple[str, SupportedLanguage, str]] = {
     ".ts": ("ts_js", "typescript", "typescript"),
     ".tsx": ("ts_js", "typescript", "tsx"),
     **{ext: ("ts_js", "javascript", "javascript") for ext in (".js", ".jsx", ".mjs", ".cjs")},
+    ".vue": ("ts_js", "vue", "typescript"),
+    ".svelte": ("ts_js", "svelte", "typescript"),
     ".c": ("c_cpp", "c", "c"),
     ".h": ("c_cpp", "c", "c"),
     **{ext: ("c_cpp", "cpp", "cpp") for ext in (".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx")},
@@ -34,11 +39,14 @@ EXT_TO_SPEC: dict[str, tuple[str, SupportedLanguage, str]] = {
     ".go": ("go", "go", "go"),
     ".rs": ("rust", "rust", "rust"),
     ".cs": ("csharp", "csharp", "c_sharp"),
+    ".kt": ("kotlin", "kotlin", "kotlin"),
+    ".kts": ("kotlin", "kotlin", "kotlin"),
+    ".php": ("php", "php", "php"),
+    ".dart": ("dart", "dart", "dart"),
 }
 
 SECONDARY_EXTENSIONS: set[str] = {
-    ".rb", ".php", ".kt", ".kts", ".swift", ".dart", ".scala",
-    ".lua", ".vue", ".svelte", ".html", ".css", ".sql", ".sh",
+    ".rb", ".swift", ".scala", ".lua", ".html", ".css", ".sql", ".sh",
 }
 
 
