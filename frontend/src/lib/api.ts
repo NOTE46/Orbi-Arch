@@ -1,3 +1,4 @@
+import type { AnalysisResponse, AnalysisScope, DiffResponse, PathResponse, RulesResponse } from '../types/analysis';
 import type { AppSettings, LanguagePackStatus, ProviderConfig, ProviderId, RenderSession, SessionOverrides } from '../types/schema';
 import { API_BASE_URL } from './constants';
 
@@ -183,4 +184,40 @@ export function subscribeScanEvents(
   };
 
   return close;
+}
+
+export async function fetchAnalysis(sessionId: string, scope: AnalysisScope): Promise<AnalysisResponse> {
+  return apiFetch<AnalysisResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/analysis?scope=${encodeURIComponent(scope)}`
+  );
+}
+
+export async function fetchShortestPath(
+  sessionId: string,
+  source: string,
+  target: string,
+  scope: AnalysisScope
+): Promise<PathResponse> {
+  return apiFetch<PathResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/path?source=${encodeURIComponent(source)}&target=${encodeURIComponent(target)}&scope=${encodeURIComponent(scope)}`
+  );
+}
+
+export async function evaluateSessionRules(sessionId: string, scope: AnalysisScope): Promise<RulesResponse> {
+  return apiFetch<RulesResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/rules`, {
+    method: 'POST',
+    body: JSON.stringify({ scope }),
+  });
+}
+
+export async function diffSessionRefs(
+  sessionId: string,
+  refA: string,
+  refB: string,
+  scope: AnalysisScope
+): Promise<DiffResponse> {
+  return apiFetch<DiffResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/diff`, {
+    method: 'POST',
+    body: JSON.stringify({ ref_a: refA, ref_b: refB, scope }),
+  });
 }

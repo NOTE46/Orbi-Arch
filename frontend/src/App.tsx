@@ -40,8 +40,14 @@ export default function App() {
   const latestSessionsRef = useRef(sessions);
   latestSessionsRef.current = sessions;
   const prevAutosaveRef = useRef(settings.autosave);
+  const initialSessionQueryRef = useRef(false);
 
   const connectBackend = async () => {
+    const requestedSessionId =
+      !initialSessionQueryRef.current && typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('session')
+        : null;
+    initialSessionQueryRef.current = true;
     setBackendMode('checking');
     const health = await checkHealth(2000);
     if (health?.status === 'ok') {
@@ -55,13 +61,33 @@ export default function App() {
         syncAntiFlashKeys(backendSettings);
         saveSettings(backendSettings);
         setBackendMode('online');
+        if (requestedSessionId) {
+          if (backendSessions.some((s) => s.session.id === requestedSessionId)) {
+            setActiveSessionId(requestedSessionId);
+            setActiveView('session');
+          } else {
+            setActiveSessionId(null);
+            setActiveView('launcher');
+          }
+          return;
+        }
         setActiveSessionId((curr) => (curr && !backendSessions.some((s) => s.session.id === curr) ? (setActiveView('launcher'), null) : curr));
         return;
       } catch { /* Fallback to offline on fetch failure */ }
     }
     setBackendMode('offline');
     setLanguagePacks([]);
-    setSessions((prev) => (prev.length === 0 ? loadSessions() : prev));
+    const fallbackSessions = latestSessionsRef.current.length === 0 ? loadSessions() : latestSessionsRef.current;
+    setSessions(fallbackSessions);
+    if (requestedSessionId) {
+      if (fallbackSessions.some((s) => s.session.id === requestedSessionId)) {
+        setActiveSessionId(requestedSessionId);
+        setActiveView('session');
+      } else {
+        setActiveSessionId(null);
+        setActiveView('launcher');
+      }
+    }
     setSettings(loadSettings());
   };
 
@@ -358,6 +384,7 @@ export default function App() {
             onExportJson={handleExportJson} onBackToLauncher={handleNewSession}
             canRescan={backendMode === 'online' && !activeSession.session.is_demo}
             rescanStatus={rescanStatus} onRescanSession={handleRescanSession}
+            backendOnline={backendMode === 'online'}
           />
         )}
 

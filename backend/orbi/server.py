@@ -6,13 +6,15 @@ import asyncio
 import json
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import uvicorn
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from orbi.api_models import (
     AppSettings,
@@ -26,9 +28,12 @@ from orbi.api_models import (
     SessionPatchRequest,
 )
 from orbi.db import OrbiDB
+from orbi.diff import diff_git_refs, format_diff_markdown, validate_git_ref
 from orbi.graph_builder import build_render_session
 from orbi.lang_packs import PACK_CATALOG, delete_pack, get_pack_def, install_pack, list_packs
+from orbi.metrics import compute_analysis, find_shortest_path
 from orbi.repo_adapter import clone_github_repo, resolve_local_repo
+from orbi.rules import evaluate_rules, load_rules
 from orbi.scanner import clear_parser_cache, scan_repository
 from orbi.schema import RenderSession, SessionOverrides, validate_session
 from orbi.security import validate_github_url, validate_local_path
@@ -36,6 +41,16 @@ from orbi.synthesizer import enrich_session_with_ai
 from orbi.vault import KeyVault, OSKeyVault, is_local_base_url, mask_key_hint, validate_base_url
 
 ALLOWED_ORIGIN = "http://127.0.0.1:5173"
+
+
+class RulesEvalRequest(BaseModel):
+    scope: Literal["hld", "lld"] = "hld"
+
+
+class DiffRequest(BaseModel):
+    ref_a: str
+    ref_b: str = "HEAD"
+    scope: Literal["hld", "lld"] = "hld"
 
 
 def create_app(
@@ -60,8 +75,14 @@ def create_app(
     async def origin_guard(request: Request, call_next):
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             origin = request.headers.get("origin")
-            if origin and origin != ALLOWED_ORIGIN:
-                return JSONResponse({"detail": "Forbidden origin"}, status_code=403)
+            if origin:
+                same_origin = (
+                    request.url.hostname == "127.0.0.1"
+                    and request.url.port is not None
+                    and origin == f"http://127.0.0.1:{request.url.port}"
+                )
+                if origin != ALLOWED_ORIGIN and not same_origin:
+                    return JSONResponse({"detail": "Forbidden origin"}, status_code=403)
         return await call_next(request)
 
     jobs: dict[str, dict[str, Any]] = {}
@@ -275,6 +296,80 @@ def create_app(
                 await asyncio.sleep(0.05)
 
         return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+    @app.get("/api/sessions/{session_id}/analysis")
+    def get_session_analysis(session_id: str, scope: Literal["hld", "lld"] = "hld") -> dict[str, Any]:
+        session = database.get_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+        return compute_analysis(session, scope)
+
+    @app.get("/api/sessions/{session_id}/path")
+    def get_session_path(
+        session_id: str,
+        source: str,
+        target: str,
+        scope: Literal["hld", "lld"] = "hld",
+    ) -> dict[str, Any]:
+        session = database.get_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+        return find_shortest_path(session, source, target, scope)
+
+    @app.post("/api/sessions/{session_id}/rules")
+    def evaluate_session_rules(
+        session_id: str,
+        req: RulesEvalRequest | None = Body(default=None),
+    ) -> dict[str, Any]:
+        session = database.get_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+        empty = {"passed": True, "config_found": False, "exit_code": 0, "checks": []}
+        if session.session.source_type != "local" or session.session.is_demo:
+            return empty
+        repo_dir = Path(session.session.source_ref)
+        if not repo_dir.is_dir():
+            return empty
+        try:
+            rules = load_rules(repo_dir)
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if rules is None:
+            return empty
+        scope = req.scope if req is not None else "hld"
+        return evaluate_rules(session, rules, scope)
+
+    @app.post("/api/sessions/{session_id}/diff")
+    def diff_session_git_refs(session_id: str, req: DiffRequest) -> dict[str, Any]:
+        session = database.get_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+        if session.session.source_type != "local" or session.session.is_demo:
+            raise HTTPException(
+                status_code=400,
+                detail="Diff is only supported for local repository sessions",
+            )
+        repo_dir = Path(session.session.source_ref)
+        if not repo_dir.is_dir():
+            raise HTTPException(status_code=400, detail="Local repository directory does not exist")
+        try:
+            validate_git_ref(req.ref_a)
+            validate_git_ref(req.ref_b)
+            result = diff_git_refs(repo_dir, req.ref_a, req.ref_b, scope=req.scope)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {**result, "markdown": format_diff_markdown(result)}
+
+    dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    index_file = dist_dir / "index.html"
+    if index_file.is_file():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir), html=False), name="frontend-assets")
+
+        @app.get("/", include_in_schema=False)
+        def serve_index() -> FileResponse:
+            return FileResponse(index_file)
 
     return app
 

@@ -1,0 +1,77 @@
+# Copy to `.github/workflows/orbi-arch-pr.yml` in your repository.
+# Runs `orbi-arch check .` and `orbi-arch diff`, updates one PR comment,
+# and fails the check if `.orbiarch.toml` rules fail.
+
+name: ORBI-ARCH PR Report
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  orbi-arch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install orbi-arch CLI
+        run: pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.0#subdirectory=backend"
+
+      - name: Run check & diff
+        id: orbi
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set +e
+          orbi-arch check . --no-color > "$RUNNER_TEMP/orbi-check.txt" 2>&1
+          CHECK_EXIT=$?
+          orbi-arch diff "$BASE_SHA" "$HEAD_SHA" --format markdown --no-color > "$RUNNER_TEMP/orbi-diff.md" 2>&1
+          DIFF_EXIT=$?
+          echo "check_exit=$CHECK_EXIT" >> "$GITHUB_OUTPUT"
+          echo "diff_exit=$DIFF_EXIT" >> "$GITHUB_OUTPUT"
+
+      - name: Post or update PR comment
+        if: always() && steps.orbi.outputs.check_exit != '' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v8
+        env:
+          CHECK_EXIT: ${{ steps.orbi.outputs.check_exit }}
+          DIFF_EXIT: ${{ steps.orbi.outputs.diff_exit }}
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- orbi-arch-report -->';
+            const read = (f, max) => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().slice(0, max) : '';
+            const checkOut = read(`${process.env.RUNNER_TEMP}/orbi-check.txt`, 15000);
+            const diffMd = read(`${process.env.RUNNER_TEMP}/orbi-diff.md`, 45000);
+            const status = process.env.CHECK_EXIT === '0' ? 'PASS' : `FAIL (exit \`${process.env.CHECK_EXIT}\`)`;
+            const body = [marker, `## ORBI-ARCH Report — ${status}`, '```text', checkOut || '(no output)', '```', '', diffMd || '_No diff output._'].join('\n');
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const existing = comments.find((c) => (c.body || '').trimStart().startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      - name: Enforce rules result
+        if: steps.orbi.outputs.check_exit != '0'
+        env:
+          CHECK_EXIT: ${{ steps.orbi.outputs.check_exit }}
+        run: exit "$CHECK_EXIT"

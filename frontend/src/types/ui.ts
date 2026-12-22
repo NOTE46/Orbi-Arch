@@ -68,4 +68,5 @@ export interface SessionOverviewProps {
   canRescan?: boolean;
   rescanStatus?: ScanStatus;
   onRescanSession?: (sessionId: string) => Promise<void>;
+  backendOnline?: boolean;
 }

@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Verify, Package & Release (Local)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: "backend/requirements.txt"
+
+      - name: Install backend deps & Ruff
+        run: pip install --upgrade pip && pip install -r backend/requirements.txt ruff
+
+      - name: Lint backend
+        run: ruff check --config backend/pyproject.toml backend/orbi backend/tests
+
+      - name: Pre-cache Tree-sitter grammars
+        env:
+          PYTHONPATH: backend
+        run: python -c "from orbi.lang_packs import install_pack, is_pack_installed; install_pack('python'); install_pack('ts_js'); assert is_pack_installed('python') and is_pack_installed('ts_js')"
+
+      - name: Run pytest
+        working-directory: backend
+        run: pytest -v tests
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Typecheck & build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+
+      - name: Check bundle budget (<= 105 KiB gzipped)
+        run: |
+          SIZE=$(gzip -c frontend/dist/assets/index-*.js | wc -c)
+          echo "index-*.js gzipped: $SIZE bytes"
+          [ "$SIZE" -le 107520 ] || { echo "Exceeds 107520 byte budget!"; exit 1; }
+
+      - name: Package local-only archive
+        env:
+          ARCHIVE_NAME: orbi-arch-local-${{ github.ref_name }}.zip
+        run: |
+          case "$ARCHIVE_NAME" in */*|*\\*|*..*) echo "Unsafe archive name: $ARCHIVE_NAME"; exit 1 ;; esac
+          STAGE="$RUNNER_TEMP/orbi-arch-local-stage"
+          rm -rf "$STAGE" "$ARCHIVE_NAME"
+          mkdir -p "$STAGE/backend" "$STAGE/frontend" "$STAGE/docs"
+          cp -r backend/orbi "$STAGE/backend/orbi"
+          cp backend/requirements.txt backend/pyproject.toml "$STAGE/backend/"
+          cp -r frontend/dist "$STAGE/frontend/dist"
+          cp start-orbi.ps1 README.md "$STAGE/"
+          if [ -f LICENSE ]; then cp LICENSE "$STAGE/"; fi
+          cp docs/ci-pr-comment.yml "$STAGE/docs/ci-pr-comment.yml"
+          find "$STAGE" \( -name web -o -name .venv -o -name .cache -o -name node_modules -o -name __pycache__ -o -name .git \) -exec rm -rf {} +
+          find "$STAGE" -name '*.pyc' -delete
+          (cd "$STAGE" && zip -rq "$GITHUB_WORKSPACE/$ARCHIVE_NAME" .)
+          rm -rf "$STAGE"
+          if unzip -Z1 "$ARCHIVE_NAME" | grep -Eq '(^|/)(web|\.venv|\.cache|node_modules|__pycache__|\.git)(/|$)|\.pyc$'; then
+            echo "Forbidden entry detected in $ARCHIVE_NAME" >&2
+            exit 1
+          fi
+          unzip -Z1 "$ARCHIVE_NAME" | head -n 40
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: orbi-arch-local-${{ github.ref_name }}.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true

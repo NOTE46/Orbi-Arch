@@ -2,11 +2,14 @@ import { useState } from 'react';
 import type { ArchEdge, RenderSession } from '../../types/schema';
 import { getContainerFileCount, getLldSlice } from '../../lib/graph';
 import type { InspectorPanelProps as BaseInspectorPanelProps } from './types';
-import { ArrowRight, Check, CornerDownRight, ExternalLink, PanelRightClose, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, CornerDownRight, ExternalLink, PanelRightClose, RotateCcw, X } from 'lucide-react';
 import { LanguageBar } from './LanguageBar';
 
 export interface InspectorPanelProps extends BaseInspectorPanelProps {
   onClose?: () => void;
+  onHighlightBlastRadius?: (id: string, scope: 'hld' | 'lld') => void;
+  onCopyRefactorContext?: (target: { kind: 'container' | 'file'; id: string }) => void;
+  refactorCopied?: boolean;
 }
 
 function buildSourceLink(session: RenderSession, file: string, line: number): { url: string; label: string } | null {
@@ -36,7 +39,7 @@ function RenameRow({ id, name, isOverridden, onRename }: { id: string; name: str
   );
 }
 
-export function InspectorPanel({ session, activeContainerId, selection, onSelect, onEnterContainer, onJumpToExternalNode, onRenameEntity, onClose }: InspectorPanelProps) {
+export function InspectorPanel({ session, activeContainerId, selection, onSelect, onEnterContainer, onJumpToExternalNode, onRenameEntity, onClose, onHighlightBlastRadius, onCopyRefactorContext, refactorCopied }: InspectorPanelProps) {
   const activeContainer = activeContainerId ? session.containers.find((c) => c.id === activeContainerId) : null;
   const lldSlice = activeContainerId ? getLldSlice(session, activeContainerId) : null;
   const internalNodes = lldSlice?.internalNodes ?? [];
@@ -124,6 +127,21 @@ export function InspectorPanel({ session, activeContainerId, selection, onSelect
             <button type="button" onClick={() => onEnterContainer(c.id)} className="w-full mt-2 py-2 px-3 rounded-xl bg-accent hover:bg-accent-hover text-white font-medium text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
               <span>Open LLD View</span><ArrowRight className="w-3.5 h-3.5" />
             </button>
+            {(onHighlightBlastRadius || onCopyRefactorContext) && (
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                {onHighlightBlastRadius && (
+                  <button type="button" onClick={() => onHighlightBlastRadius(c.id, 'hld')} className="flex-1 min-w-[100px] py-1.5 px-2.5 rounded-lg border border-line bg-surface hover:bg-elevated text-fg font-medium text-[11px] cursor-pointer transition-colors">
+                    Blast Radius
+                  </button>
+                )}
+                {onCopyRefactorContext && (
+                  <button type="button" onClick={() => onCopyRefactorContext({ kind: 'container', id: c.id })} className="flex-1 min-w-[130px] py-1.5 px-2.5 rounded-lg border border-line bg-surface hover:bg-elevated text-fg font-medium text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors">
+                    {refactorCopied ? <Check className="w-3 h-3 text-verified" /> : <Copy className="w-3 h-3 text-muted" />}
+                    <span>{refactorCopied ? 'Copied' : 'Copy Refactor Context'}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <div className="space-y-1.5">
             <div className="text-[11px] font-medium text-muted uppercase tracking-wider">Contained Files ({files.length})</div>
@@ -193,6 +211,21 @@ export function InspectorPanel({ session, activeContainerId, selection, onSelect
               <a href={srcLink.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-accent hover:text-accent-hover underline text-[11px] pt-1">
                 <ExternalLink className="w-3.5 h-3.5" /><span>{srcLink.label}</span>
               </a>
+            )}
+            {(onHighlightBlastRadius || onCopyRefactorContext) && (
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                {onHighlightBlastRadius && (
+                  <button type="button" onClick={() => onHighlightBlastRadius(node.id, 'lld')} className="flex-1 min-w-[100px] py-1.5 px-2.5 rounded-lg border border-line bg-surface hover:bg-elevated text-fg font-medium text-[11px] cursor-pointer transition-colors">
+                    Blast Radius
+                  </button>
+                )}
+                {onCopyRefactorContext && (
+                  <button type="button" onClick={() => onCopyRefactorContext({ kind: 'file', id: node.id })} className="flex-1 min-w-[130px] py-1.5 px-2.5 rounded-lg border border-line bg-surface hover:bg-elevated text-fg font-medium text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors">
+                    {refactorCopied ? <Check className="w-3 h-3 text-verified" /> : <Copy className="w-3 h-3 text-muted" />}
+                    <span>{refactorCopied ? 'Copied' : 'Copy Refactor Context'}</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
           <div className="space-y-1.5">

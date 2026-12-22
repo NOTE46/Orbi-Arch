@@ -6,6 +6,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Maximize2, Minimize2, PanelRightOpen, RotateCcw, Spline, Tag, X, ZoomIn, ZoomOut } from 'lucide-react';
+import type { DiffOverlay } from '../../types/analysis';
 import type { ArchEdge } from '../../types/schema';
 import { getContainerFileCount, getLldSlice } from '../../lib/graph';
 import { layoutHldGraph, layoutLldGraph } from '../../lib/layout';
@@ -14,23 +15,40 @@ import type { ArchitectureCanvasProps as BaseArchitectureCanvasProps } from './t
 
 export interface ArchitectureCanvasProps extends BaseArchitectureCanvasProps {
   isFullscreen?: boolean; onToggleFullscreen?: () => void; inspectorOpen?: boolean; onToggleInspector?: () => void;
+  highlightedNodes?: string[]; highlightedEdges?: string[]; diffOverlay?: DiffOverlay | null;
 }
 
 type EdgeStyleType = 'default' | 'smoothstep' | 'straight';
 
 const EDGE_STYLE_LABELS: Record<EdgeStyleType, string> = { default: 'Curved', smoothstep: 'Stepped', straight: 'Straight' };
 
+function getHighlightNodeStyle(id: string, hlNodes: Set<string>, addedNodes: Set<string>, cycleNodes: Set<string>) {
+  if (cycleNodes.has(id)) return { outline: '2px solid var(--inferred)', outlineOffset: 2, borderRadius: 12 };
+  if (addedNodes.has(id)) return { outline: '2px solid var(--verified)', outlineOffset: 2, borderRadius: 12 };
+  if (hlNodes.has(id)) return { outline: '2px solid var(--accent)', outlineOffset: 2, borderRadius: 12 };
+  return undefined;
+}
+
 function mapFlowEdge(
   e: ArchEdge, selEdgeId: string | null, hoveredEdgeId: string | null,
   connNodes: Set<string>, selKind: string, total: number,
-  showAllLabels: boolean, edgeStyle: EdgeStyleType
+  showAllLabels: boolean, edgeStyle: EdgeStyleType,
+  hasAnalysisHl: boolean, hlNodes: Set<string>, hlEdges: Set<string>, addedEdgePairs: Set<string>
 ): Edge {
   const isSel = selEdgeId === e.id;
   const isHovered = hoveredEdgeId === e.id;
   const isHighlighted = isSel || isHovered;
-  const isConn = selKind === 'none' || (connNodes.has(e.source) && connNodes.has(e.target));
+  const isDiffAdded = addedEdgePairs.has(`${e.source}->${e.target}`);
+  const isExplicitHl = hlEdges.has(e.id);
+  const isBetweenHl = hlNodes.has(e.source) && hlNodes.has(e.target);
+  const isAnalysisConn = isExplicitHl || isBetweenHl;
+  const isConn = hasAnalysisHl ? isAnalysisConn : selKind === 'none' || (connNodes.has(e.source) && connNodes.has(e.target));
   const isVer = e.provenance === 'verified';
-  const color = isVer ? 'var(--verified)' : 'var(--inferred)';
+  const baseColor = isVer ? 'var(--verified)' : 'var(--inferred)';
+  const color = isDiffAdded ? 'var(--verified)' : isExplicitHl ? 'var(--accent)' : baseColor;
+  const strokeWidth = isDiffAdded ? 2.8 : hasAnalysisHl && isAnalysisConn ? 2.6 : isHighlighted ? 2.4 : 1.5;
+  const zIndex = isDiffAdded ? 14 : hasAnalysisHl && isAnalysisConn ? 12 : isHighlighted ? 10 : 0;
+  const opacity = isDiffAdded || (hasAnalysisHl ? isAnalysisConn : isConn) ? 1 : 0.14;
   const showLabel = Boolean(e.label && (isHovered || isSel || (showAllLabels && total <= 20)));
 
   return {
@@ -38,8 +56,8 @@ function mapFlowEdge(
     label: showLabel ? e.label : undefined,
     labelStyle: { fill: 'var(--text-fg)', fontSize: 11, fontWeight: 500 },
     labelBgStyle: { fill: 'var(--bg-surface)', stroke: 'var(--border-line)', strokeWidth: 1, fillOpacity: 0.96 },
-    labelBgPadding: [6, 3], labelBgBorderRadius: 6, zIndex: isHighlighted ? 10 : 0,
-    style: { stroke: color, strokeWidth: isHighlighted ? 2.4 : 1.5, strokeDasharray: isVer ? undefined : '6 4', opacity: isConn ? 1 : 0.14 },
+    labelBgPadding: [6, 3], labelBgBorderRadius: 6, zIndex,
+    style: { stroke: color, strokeWidth, strokeDasharray: isVer ? undefined : '6 4', opacity },
     markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
   };
 }
@@ -47,7 +65,7 @@ function mapFlowEdge(
 function InnerCanvas({
   session, activeContainerId, selection, showExternalNodes, onSelect, onEnterContainer, onExitToHld,
   onJumpToExternalNode, onToggleExternalNodes, onSavePositions, onResetViewLayout, isFullscreen,
-  onToggleFullscreen, inspectorOpen, onToggleInspector,
+  onToggleFullscreen, inspectorOpen, onToggleInspector, highlightedNodes, highlightedEdges, diffOverlay,
 }: ArchitectureCanvasProps) {
   const { fitView, zoomIn, zoomOut } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
@@ -83,6 +101,15 @@ function InnerCanvas({
     return { connectedNodeIds: nodeIds, selectedEdgeId: edgeId };
   }, [selection, session.edges, activeContainerId]);
 
+  const { hlNodes, hlEdges, addedNodeSet, cycleNodeSet, addedEdgePairs, hasAnalysisHl } = useMemo(() => {
+    const nSet = new Set(highlightedNodes ?? []);
+    const eSet = new Set(highlightedEdges ?? []);
+    const aNodes = new Set(diffOverlay?.addedNodes ?? []);
+    const cNodes = new Set(diffOverlay?.cycleNodes ?? []);
+    const aEdges = new Set((diffOverlay?.addedEdges ?? []).map((e) => `${e.source}->${e.target}`));
+    return { hlNodes: nSet, hlEdges: eSet, addedNodeSet: aNodes, cycleNodeSet: cNodes, addedEdgePairs: aEdges, hasAnalysisHl: nSet.size > 0 || eSet.size > 0 };
+  }, [highlightedNodes, highlightedEdges, diffOverlay]);
+
   const triggerDrillDown = useCallback((cId: string) => {
     void fitView({ nodes: [{ id: cId }], duration: 220, padding: 0.25 });
     if (transitionTimerRef.current) window.clearTimeout(transitionTimerRef.current);
@@ -95,20 +122,25 @@ function InnerCanvas({
   useEffect(() => () => { if (transitionTimerRef.current) window.clearTimeout(transitionTimerRef.current); }, []);
 
   const { initialNodes, flowEdges, visibleNodeIds } = useMemo(() => {
+    const isDimmed = (id: string) => {
+      if (hasAnalysisHl) return !hlNodes.has(id) && !addedNodeSet.has(id) && !cycleNodeSet.has(id);
+      return connectedNodeIds.size > 0 && !connectedNodeIds.has(id);
+    };
     if (!activeContainerId) {
       const positions = layoutHldGraph(session, 'TB');
       const nodes: Node[] = session.containers.map((c) => ({
         id: c.id, type: 'hldContainer', position: positions[c.id] ?? { x: 0, y: 0 },
         selected: selection.kind === 'container' && selection.id === c.id,
+        style: getHighlightNodeStyle(c.id, hlNodes, addedNodeSet, cycleNodeSet),
         data: {
           label: session.overrides?.renamed?.[c.id] ?? c.label, category: c.category,
           summary: c.summary, fileCount: getContainerFileCount(session, c.id),
-          dimmed: connectedNodeIds.size > 0 && !connectedNodeIds.has(c.id), onDrillDown: triggerDrillDown,
+          dimmed: isDimmed(c.id), onDrillDown: triggerDrillDown,
         },
       }));
       const hldEdges = session.edges.filter((e) => e.scope === 'hld');
       const edges = hldEdges.map((e) =>
-        mapFlowEdge(e, selectedEdgeId, hoveredEdgeId, connectedNodeIds, selection.kind, hldEdges.length, showAllLabels, edgeStyle)
+        mapFlowEdge(e, selectedEdgeId, hoveredEdgeId, connectedNodeIds, selection.kind, hldEdges.length, showAllLabels, edgeStyle, hasAnalysisHl, hlNodes, hlEdges, addedEdgePairs)
       );
       return { initialNodes: nodes, flowEdges: edges, visibleNodeIds: session.containers.map((c) => c.id) };
     }
@@ -120,10 +152,11 @@ function InnerCanvas({
     const internalNodes: Node[] = slice.internalNodes.map((n) => ({
       id: n.id, type: 'lldFile', position: positions[n.id] ?? { x: 0, y: 0 },
       selected: selection.kind === 'file' && selection.id === n.id,
+      style: getHighlightNodeStyle(n.id, hlNodes, addedNodeSet, cycleNodeSet),
       data: {
         label: session.overrides?.renamed?.[n.id] ?? n.label, path: n.id, language: n.language,
         lineCount: n.line_count, symbolCount: n.symbols?.length ?? 0,
-        dimmed: connectedNodeIds.size > 0 && !connectedNodeIds.has(n.id),
+        dimmed: isDimmed(n.id),
       },
     }));
 
@@ -132,10 +165,11 @@ function InnerCanvas({
       return {
         id: n.id, type: 'lldExternal', position: positions[n.id] ?? { x: 0, y: 0 },
         selected: selection.kind === 'file' && selection.id === n.id,
+        style: getHighlightNodeStyle(n.id, hlNodes, addedNodeSet, cycleNodeSet),
         data: {
           label: session.overrides?.renamed?.[n.id] ?? n.label, path: n.id, containerId: n.container_id,
           containerLabel: owner ? session.overrides?.renamed?.[owner.id] ?? owner.label : 'External',
-          dimmed: connectedNodeIds.size > 0 && !connectedNodeIds.has(n.id), onJumpToContainer: onJumpToExternalNode,
+          dimmed: isDimmed(n.id), onJumpToContainer: onJumpToExternalNode,
         },
       };
     }) : [];
@@ -144,10 +178,10 @@ function InnerCanvas({
     const visibleIds = new Set(allNodes.map((n) => n.id));
     const visibleEdges = slice.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target));
     const edges = visibleEdges.map((e) =>
-      mapFlowEdge(e, selectedEdgeId, hoveredEdgeId, connectedNodeIds, selection.kind, visibleEdges.length, showAllLabels, edgeStyle)
+      mapFlowEdge(e, selectedEdgeId, hoveredEdgeId, connectedNodeIds, selection.kind, visibleEdges.length, showAllLabels, edgeStyle, hasAnalysisHl, hlNodes, hlEdges, addedEdgePairs)
     );
     return { initialNodes: allNodes, flowEdges: edges, visibleNodeIds: Array.from(visibleIds) };
-  }, [session, activeContainerId, selection, connectedNodeIds, selectedEdgeId, hoveredEdgeId, showAllLabels, edgeStyle, showExternalNodes, lldSlice, triggerDrillDown, onJumpToExternalNode]);
+  }, [session, activeContainerId, selection, connectedNodeIds, selectedEdgeId, hoveredEdgeId, showAllLabels, edgeStyle, showExternalNodes, lldSlice, triggerDrillDown, onJumpToExternalNode, hasAnalysisHl, hlNodes, hlEdges, addedNodeSet, cycleNodeSet, addedEdgePairs]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   useEffect(() => { setNodes(initialNodes); }, [initialNodes, setNodes]);

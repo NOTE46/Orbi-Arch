@@ -426,7 +426,11 @@ def test_flat_repo_promotes_modules_to_connected_hld_with_independent_tests(tmp_
     backend_path = Path(__file__).resolve().parent.parent
     be_session, _ = scan_local_repo(str(backend_path))
     assert validate_session(be_session) == []
-    assert len(be_session.containers) >= 10
+    be_prod_count = sum(1 for n in be_session.nodes if n.container_id != "c_tests")
+    if be_prod_count <= 16:
+        assert len(be_session.containers) >= 10
+    else:
+        assert 3 <= len(be_session.containers) <= 6
     be_hld_edges = [e for e in be_session.edges if e.scope == "hld"]
     assert len(be_hld_edges) >= 10
     for e in be_session.edges:

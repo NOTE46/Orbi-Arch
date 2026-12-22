@@ -1,14 +1,17 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Braces, Check, ChevronDown, ChevronRight, Copy, Download, FileCode2, Folder, Globe, Image, ListTree, Minimize2, PanelRightClose, PanelRightOpen, RefreshCw, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, ArrowLeft, ArrowRight, Braces, Check, ChevronDown, ChevronRight, Copy, Download, FileCode2, Folder, Globe, Image, ListTree, Minimize2, PanelRightClose, PanelRightOpen, RefreshCw, X } from 'lucide-react';
+import { fetchAnalysis } from '../lib/api';
 import { DEMO_NOTICE } from '../lib/constants';
 import { getLldSlice } from '../lib/graph';
+import type { AnalysisResponse, AnalysisScope, DiffOverlay, RefactorTarget } from '../types/analysis';
 import type { SessionOverviewProps } from '../types/ui';
 import type { CanvasSelection } from './graph/types';
 import { InspectorPanel } from './graph/InspectorPanel';
 
 const ArchitectureCanvas = lazy(() => import('./graph/ArchitectureCanvas'));
+const AnalysisDrawer = lazy(() => import('./AnalysisDrawer'));
 
-export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBackToLauncher, canRescan = false, rescanStatus, onRescanSession }: SessionOverviewProps) {
+export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBackToLauncher, canRescan = false, rescanStatus, onRescanSession, backendOnline = false }: SessionOverviewProps) {
   const [activeTab, setActiveTab] = useState<'canvas' | 'json'>('canvas');
   const [activeContainerId, setActiveContainerId] = useState<string | null>(null);
   const [selection, setSelection] = useState<CanvasSelection>({ kind: 'none' });
@@ -17,23 +20,38 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
   const [asyncError, setAsyncError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false); const [mermaidCopied, setMermaidCopied] = useState(false);
   const [exportOpen, setExportOpen] = useState(false); const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [highlightedNodes, setHighlightedNodes] = useState<string[]>([]);
+  const [highlightedEdges, setHighlightedEdges] = useState<string[]>([]);
+  const [diffOverlay, setDiffOverlay] = useState<DiffOverlay | null>(null);
+  const [refactorCopied, setRefactorCopied] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const copyTimeoutRef = useRef<number | null>(null);
   const mermaidTimerRef = useRef<number | null>(null);
+  const refactorTimerRef = useRef<number | null>(null);
+  const analysisCacheRef = useRef<Partial<Record<AnalysisScope, AnalysisResponse>>>({});
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setActiveContainerId(null); setSelection({ kind: 'none' }); setShowTreePanel(false);
     setShowExternalNodes(true); setAsyncError(null); setCopied(false); setMermaidCopied(false); setExportOpen(false);
+    setAnalysisOpen(false); setHighlightedNodes([]); setHighlightedEdges([]); setDiffOverlay(null); setRefactorCopied(false);
+    analysisCacheRef.current = {};
     setIsFullscreen(false);
     if (copyTimeoutRef.current !== null) { window.clearTimeout(copyTimeoutRef.current); copyTimeoutRef.current = null; }
     if (mermaidTimerRef.current !== null) { window.clearTimeout(mermaidTimerRef.current); mermaidTimerRef.current = null; }
+    if (refactorTimerRef.current !== null) { window.clearTimeout(refactorTimerRef.current); refactorTimerRef.current = null; }
   }, [session.session.id]);
+
+  useEffect(() => {
+    analysisCacheRef.current = {};
+  }, [session.edges, session.nodes]);
 
   useEffect(() => () => {
     if (copyTimeoutRef.current !== null) window.clearTimeout(copyTimeoutRef.current);
     if (mermaidTimerRef.current !== null) window.clearTimeout(mermaidTimerRef.current);
+    if (refactorTimerRef.current !== null) window.clearTimeout(refactorTimerRef.current);
   }, []);
 
   useEffect(() => {
@@ -60,7 +78,9 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (activeTab === 'canvas') {
         if ((e.key === 'i' || e.key === 'I') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !isFullscreen) {
-          e.preventDefault(); setInspectorOpen((p) => !p);
+          e.preventDefault();
+          setAnalysisOpen(false);
+          setInspectorOpen((p) => !p);
         } else if ((e.key === 'f' || e.key === 'F') && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault(); handleToggleFullscreen();
         }
@@ -114,6 +134,94 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
 
   const handleEnterContainer = (cId: string) => { setActiveContainerId(cId); setSelection({ kind: 'none' }); };
   const handleExitToHld = () => { setActiveContainerId(null); setSelection({ kind: 'none' }); }; const handleJump = (cId: string, nId: string) => { setActiveContainerId(cId); setSelection({ kind: 'file', id: nId }); };
+
+  const hasActiveHighlight = highlightedNodes.length > 0 || highlightedEdges.length > 0;
+  const hasOverlayOrHighlight = hasActiveHighlight || diffOverlay !== null;
+
+  const ensureScopeVisible = useCallback((targetScope: AnalysisScope | undefined, nodeIds: string[]) => {
+    if (!targetScope) return;
+    if (targetScope === 'hld' && activeContainerId !== null) {
+      setActiveContainerId(null);
+    } else if (targetScope === 'lld' && nodeIds.length > 0) {
+      const visibleHere = activeContainerId && session.nodes.some((n) => n.container_id === activeContainerId && nodeIds.includes(n.id));
+      if (!visibleHere) {
+        const match = session.nodes.find((n) => nodeIds.includes(n.id));
+        if (match) setActiveContainerId(match.container_id);
+      }
+    }
+  }, [activeContainerId, session.nodes]);
+
+  const handleClearHighlights = useCallback(() => {
+    setHighlightedNodes([]); setHighlightedEdges([]); setDiffOverlay(null);
+  }, []);
+
+  const handleCacheAnalysis = useCallback((s: AnalysisScope, data: AnalysisResponse) => {
+    analysisCacheRef.current[s] = data;
+  }, []);
+
+  const handleHighlight = useCallback((nodes: string[], edges: string[], scope?: AnalysisScope) => {
+    ensureScopeVisible(scope, nodes);
+    setDiffOverlay(null); setHighlightedNodes(nodes); setHighlightedEdges(edges);
+  }, [ensureScopeVisible]);
+
+  const handleSetDiffOverlay = useCallback((overlay: DiffOverlay | null, scope?: AnalysisScope) => {
+    if (overlay) {
+      ensureScopeVisible(scope, [...overlay.addedNodes, ...overlay.cycleNodes]);
+      setHighlightedNodes([]); setHighlightedEdges([]);
+    }
+    setDiffOverlay(overlay);
+  }, [ensureScopeVisible]);
+
+  const handleHighlightBlastRadius = async (id: string, scope: AnalysisScope) => {
+    if (!backendOnline) { setAsyncError('Start the local backend (127.0.0.1:8000) to compute blast radius.'); return; }
+    try {
+      setAsyncError(null);
+      const data = analysisCacheRef.current[scope] ?? await fetchAnalysis(session.session.id, scope);
+      analysisCacheRef.current[scope] = data;
+      const entry = data.nodes[id];
+      if (!entry) { handleClearHighlights(); setAsyncError('Blast radius is not available for this node.'); return; }
+      const nodeSet = new Set([id, ...entry.blast_nodes]);
+      const edgeIds = session.edges.filter((e) => e.scope === scope && nodeSet.has(e.source) && nodeSet.has(e.target)).map((e) => e.id);
+      handleHighlight(Array.from(nodeSet), edgeIds, scope);
+    } catch (err) {
+      handleClearHighlights();
+      setAsyncError(err instanceof Error ? err.message : 'Failed to compute blast radius');
+    }
+  };
+
+  const handleCopyRefactorContext = async (target: RefactorTarget, explicitBlastNodes?: string[]) => {
+    try {
+      setAsyncError(null);
+      const blast =
+        explicitBlastNodes ??
+        (target.kind === 'container'
+          ? analysisCacheRef.current.hld?.nodes[target.id]?.blast_nodes
+          : target.kind === 'file'
+            ? analysisCacheRef.current.lld?.nodes[target.id]?.blast_nodes
+            : undefined);
+      const { buildRefactorContext } = await import('../lib/refactorContext');
+      await navigator.clipboard.writeText(buildRefactorContext(session, target, blast));
+      setRefactorCopied(true);
+      if (refactorTimerRef.current !== null) window.clearTimeout(refactorTimerRef.current);
+      refactorTimerRef.current = window.setTimeout(() => setRefactorCopied(false), 1500);
+    } catch (err) {
+      setAsyncError(err instanceof Error ? err.message : 'Failed to copy refactor context');
+    }
+  };
+
+  const handleToggleAnalysis = () => {
+    setAnalysisOpen((open) => {
+      if (!open) setInspectorOpen(false);
+      return !open;
+    });
+  };
+
+  const handleToggleInspector = () => {
+    setInspectorOpen((open) => {
+      if (!open) setAnalysisOpen(false);
+      return !open;
+    });
+  };
 
   const handleSavePositions = async (newPositions: Record<string, { x: number; y: number }>) => {
     try {
@@ -227,16 +335,32 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
             </button>
           )}
 
+          {activeTab === 'canvas' && !analysisOpen && hasOverlayOrHighlight && (
+            <button type="button" onClick={handleClearHighlights} title="Clear active highlight or diff overlay"
+              className="px-2 py-1 rounded-lg border border-accent bg-elevated text-[11px] font-medium text-fg hover:bg-surface inline-flex items-center gap-1 cursor-pointer transition-colors">
+              <span>Clear</span><X className="w-3 h-3 text-muted" />
+            </button>
+          )}
+
+          {activeTab === 'canvas' && (
+            <button type="button" onClick={handleToggleAnalysis} aria-pressed={analysisOpen}
+              title={analysisOpen ? 'Hide graph analysis' : 'Open graph analysis, rules & diff'}
+              className={`border rounded-lg px-2.5 py-1.5 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${analysisOpen ? 'border-accent bg-elevated text-fg' : 'border-line bg-canvas hover:bg-elevated text-muted hover:text-fg'}`}>
+              <Activity className={`w-3.5 h-3.5 ${analysisOpen ? 'text-accent' : ''}`} />
+              <span>Analysis</span>
+            </button>
+          )}
+
           {activeTab === 'canvas' && (
             <button
               type="button"
-              onClick={() => setInspectorOpen((p) => !p)}
-              title={inspectorOpen ? 'Hide inspector (I)' : 'Show inspector (I)'}
-              aria-label={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-              aria-pressed={inspectorOpen}
+              onClick={handleToggleInspector}
+              title={inspectorOpen && !analysisOpen ? 'Hide inspector (I)' : 'Show inspector (I)'}
+              aria-label={inspectorOpen && !analysisOpen ? 'Hide inspector' : 'Show inspector'}
+              aria-pressed={inspectorOpen && !analysisOpen}
               className="bg-canvas hover:bg-elevated border border-line rounded-lg px-2 py-1.5 text-xs font-medium text-fg flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              {inspectorOpen ? <PanelRightClose className="w-3.5 h-3.5 text-muted" /> : <PanelRightOpen className="w-3.5 h-3.5 text-muted" />}
+              {inspectorOpen && !analysisOpen ? <PanelRightClose className="w-3.5 h-3.5 text-muted" /> : <PanelRightOpen className="w-3.5 h-3.5 text-muted" />}
             </button>
           )}
 
@@ -321,17 +445,31 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
                 onToggleExternalNodes={() => setShowExternalNodes((p) => !p)}
                 onSavePositions={handleSavePositions} onResetViewLayout={handleResetViewLayout}
                 isFullscreen={isFullscreen} onToggleFullscreen={handleToggleFullscreen}
-                inspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen((p) => !p)}
+                inspectorOpen={inspectorOpen || analysisOpen} onToggleInspector={handleToggleInspector}
+                highlightedNodes={highlightedNodes} highlightedEdges={highlightedEdges} diffOverlay={diffOverlay}
               />
             </Suspense>
           </div>
 
-          {!isFullscreen && inspectorOpen && (
+          {!isFullscreen && analysisOpen ? (
+            <Suspense fallback={<aside className="w-80 xl:w-96 shrink-0 border-l border-line bg-surface flex items-center justify-center text-xs text-muted">Loading analysis...</aside>}>
+              <AnalysisDrawer
+                session={session} activeContainerId={activeContainerId} backendOnline={backendOnline}
+                hasActiveHighlight={hasActiveHighlight} diffOverlayActive={diffOverlay !== null}
+                onHighlight={handleHighlight} onSetDiffOverlay={handleSetDiffOverlay}
+                onClearHighlights={handleClearHighlights} onCopyRefactorContext={(t, b) => void handleCopyRefactorContext(t, b)}
+                onSelectEntity={(sel, s) => { ensureScopeVisible(s, [sel.id]); setSelection(sel); }}
+                onCacheAnalysis={handleCacheAnalysis} onClose={() => setAnalysisOpen(false)}
+              />
+            </Suspense>
+          ) : !isFullscreen && inspectorOpen && (
             <InspectorPanel
               session={session} activeContainerId={activeContainerId} selection={selection}
               onSelect={setSelection} onEnterContainer={handleEnterContainer}
               onJumpToExternalNode={handleJump} onRenameEntity={handleRenameEntity}
-              onClose={() => setInspectorOpen(false)}
+              onHighlightBlastRadius={(id, s) => void handleHighlightBlastRadius(id, s)}
+              onCopyRefactorContext={(t) => void handleCopyRefactorContext(t)}
+              refactorCopied={refactorCopied} onClose={() => setInspectorOpen(false)}
             />
           )}
         </div>
