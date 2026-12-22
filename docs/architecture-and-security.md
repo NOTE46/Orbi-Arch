@@ -1,0 +1,101 @@
+[README](../README.md) · [Getting Started](getting-started.md) · [CLI & CI](cli-and-ci.md) · [Rules & Metrics](rules-and-metrics.md) · **Architecture & Security**
+
+# Architecture & Security
+
+ORBI-ARCH `v0.2.0` is a strictly local, deterministic architecture analyzer pairing a Python FastAPI engine and stdlib CLI with a React/Vite canvas UI.
+
+- **App version:** `v0.2.0` (`__version__ = "0.2.0"`, `FastAPI(version="0.2.0")`, `/api/health` returns `version: "0.2.0"`, `frontend/package.json` `"version": "0.2.0"`)
+- **Internal session schema:** `RenderSession.schema_version` remains `"0.1"`
+
+## System Overview
+
+```mermaid
+flowchart LR
+    Repo["Local Repo or HTTPS GitHub URL"] --> Guard["security.py Guardrails"]
+    Guard --> Scanner["scanner.py + extractors.py"]
+    Cache["backend/.cache/treesitter"] -.-> Scanner
+    Scanner --> Builder["graph_builder.py (HLD / LLD Rollup)"]
+    Builder --> Metrics["metrics.py / rules.py / diff.py"]
+    Builder --> DB["SQLite (~/.orbi/orbi.db)"]
+    Metrics --> CLI["orbi-arch CLI"]
+    Metrics --> Server["FastAPI (127.0.0.1)"]
+    DB --> Server
+    Vault["OS Credential Manager (keyring)"] -.-> Server
+    Server --> UI["React/Vite UI (frontend/dist)"]
+```
+
+## Language Packs & AST Extraction
+
+All 7 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py`) are **on-demand downloadable** offline grammars stored under `backend/.cache/treesitter`. There are zero silent background downloads; manage packs under **Settings -> Languages**.
+
+| Pack ID | Language | Extensions | Grammar(s) | Extracted Imports & Symbols |
+| --- | --- | --- | --- | --- |
+| `python` | Python | `.py` | `python` | `import` / `from ... import`, `class`, `function`, `method`, uppercase `const` (len > 1) |
+| `ts_js` | TypeScript / JavaScript | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` | `typescript`, `tsx`, `javascript` | `import`, `export ... from`, `require(...)`, `class`, `function`, `method`, `interface`/`type` (as `const`), `lexical_declaration` (`const`) |
+| `c_cpp` | C / C++ | `.c`, `.h`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` | `c`, `cpp` | `#include`, `struct`/`class`, `function`, `#define` (`const`) |
+| `java` | Java | `.java` | `java` | `import`, `class`/`interface`/`enum`/`record`, `method` |
+| `go` | Go | `.go` | `go` | `import`, `function`, `method`, `type` (`class`) |
+| `rust` | Rust | `.rs` | `rust` | `mod` (without body), `use`, `struct`/`enum`/`trait` (`class`), `function`, `const` |
+| `csharp` | C# | `.cs` | `c_sharp` | `using`, `class`/`interface`/`struct`/`record`, `method` |
+
+- **Symbol cap:** maximum `15` symbols extracted per file.
+- **Secondary fallback extensions:** indexed only when `0` primary files are found, assigned `language="other"`, with no AST symbols or imports: `.rb`, `.php`, `.kt`, `.kts`, `.swift`, `.dart`, `.scala`, `.lua`, `.vue`, `.svelte`, `.html`, `.css`, `.sql`, `.sh`.
+
+## HLD / LLD Rollup (`backend/orbi/graph_builder.py`)
+
+- **Multi-directory repos:** grouped by directory (`src/<sub>`, `app/<sub>`, `packages/<sub>`, `pkg/<sub>`, otherwise top-level directory).
+- **Single-directory flat repos:**
+  - `<= 16` production files: each file is promoted to its own container (`c_mod_<stem>`).
+  - `> 16` production files: grouped into architectural layers (`c_layer_frontend`, `c_layer_api`, `c_layer_service`, `c_layer_data`, `c_layer_external`), or balanced `c_group_N` buckets when only 1 layer applies.
+- **Test isolation:** test files are placed in `c_tests` with zero production edges.
+- **Re-scan override preservation:** re-scanning a local/remote session keeps dragged `positions` and custom `renamed` overrides for all surviving container and node IDs.
+
+## HTTP API Reference (`backend/orbi/server.py`)
+
+### New `v0.2.0` Endpoints
+
+| Method | Path | Request / Query | Response / Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/sessions/{session_id}/analysis` | `?scope=hld\|lld` | Returns `{scope, cycles, nodes, hotspots}` from `compute_analysis`. |
+| `GET` | `/api/sessions/{session_id}/path` | `?source=...&target=...&scope=hld\|lld` | Returns `{found, scope, path, hops, edges}` from deterministic BFS. |
+| `POST` | `/api/sessions/{session_id}/rules` | Optional JSON body `{"scope": "hld"\|"lld"}` | Evaluates `<repo>/.orbiarch.toml` for local non-demo sessions; returns `400` on invalid TOML/schema. |
+| `POST` | `/api/sessions/{session_id}/diff` | JSON body `{"ref_a": "...", "ref_b": "HEAD", "scope": "hld"\|"lld"}` | Diffs git refs via detached worktrees for local non-demo sessions; appends `"markdown"` to the diff payload. |
+
+### Core Existing Endpoints
+
+- **Health & Settings:** `GET /api/health`, `GET /api/settings`, `PUT /api/settings`
+- **Language Packs:** `GET /api/languages`, `POST /api/languages/{pack_id}/install`, `DELETE /api/languages/{pack_id}`
+- **Provider Keys:** `PUT /api/providers/{provider}/key`, `DELETE /api/providers/{provider}/key`
+- **Sessions & Scans:** `GET /api/sessions`, `GET /api/sessions/{session_id}`, `PATCH /api/sessions/{session_id}`, `DELETE /api/sessions/{session_id}`, `POST /api/scans` (`202`), `POST /api/sessions/{session_id}/rescan` (`202`), `GET /api/scans/{job_id}/events` (SSE stream)
+
+## Security Model & Guardrails
+
+### File Scanning & Secret Filtering (`backend/orbi/security.py`)
+
+- **Size & count limits:** `MAX_FILE_BYTES = 512 * 1024` (512 KB per file), `MAX_SCAN_FILES = 500`.
+- **Empty & binary skip:** skips 0-byte files and any file containing a NUL byte (`\x00`) in the first `4096` bytes.
+- **Symlink escape guard:** walks with `os.walk(..., followlinks=False)` and checks `cand_res.is_relative_to(root_res)` before reading.
+- **`BLOCKED_DIRS`:** `.git`, `node_modules`, `.venv`, `venv`, `env`, `__pycache__`, `dist`, `build`, `.next`, `.nuxt`, `.vite`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `coverage`, `.orbi`, `target`, `vendor`, `.idea`, `.vscode`.
+- **`BLOCKED_FILE_PATTERNS`:** `.env`, `.env.*`, `*.env`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.kdbx`, `*.crt`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `.npmrc`, `.pypirc`, `.netrc`, `secrets.*`, `*credentials*.json`, `*service-account*.json`.
+
+### Input, Process & Git Guards
+
+- **Local path guard:** rejects empty paths, non-directories, and shell metacharacters (`;`, `|`, `&`, `` ` ``, `$`, `<`, `>`, `\r`, `\n`, `\0`).
+- **GitHub URL guard:** HTTPS only (`https://github.com/owner/repo`); rejects `git@`, `ssh://`, `http://`, `@`, `?`, `#`, whitespace, and `.`/`..` owner/repo names.
+- **Git ref injection guard (`backend/orbi/diff.py`):** enforces `^[A-Za-z0-9._/~^@-]+$`, rejects empty strings, whitespace, leading `-`, `..`, and trailing `/` or `.lock`.
+- **Zero shell invocation:** subprocess calls use argument arrays with `shell=False` and clean up detached worktrees in `finally`.
+
+### Network, Origin CSRF & Secret Vault
+
+- **Loopback-only binding:** `uvicorn` binds strictly to `127.0.0.1` (default port `8000`).
+- **Origin CSRF guard:** mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying an `Origin` header are rejected with HTTP `403` unless the origin is `http://127.0.0.1:5173` or the exact same-origin `http://127.0.0.1:<port>`.
+- **Write-only API keys (`backend/orbi/vault.py`):** provider API keys are stored in the OS Credential Manager (`keyring`); API responses expose only `configured` and a masked `hint`.
+- **Optional cloud AI boundary:** when AI enrichment is explicitly enabled, only structural metadata (never raw source code) is sent to the configured provider.
+
+## Performance Budget, Testing & Release Packaging
+
+- **Initial JS bundle budget:** `frontend/dist/assets/index-*.js` must stay `<= 105 KiB` (`107,520` bytes) gzipped level 9 (currently `93.02 KiB` / `95,249` bytes).
+- **Lazy-loaded frontend chunks:** `ArchitectureCanvas`, `AnalysisDrawer`, `refactorContext`, `SettingsView`, `HelpView`, `exportGraph`, and `layout`.
+- **Test suite:** `60` passing `pytest` tests.
+- **Local release archive (`orbi-arch-local-v0.2.0.zip`):** includes `backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`, `frontend/dist/`, `start-orbi.ps1`, `README.md`, `LICENSE` (if present), and `docs/ci-pr-comment.yml`; excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
+- **Release workflow (`.github/workflows/release.yml`):** uses Node-24-ready actions (`actions/checkout@v6`, `actions/setup-python@v6`, `actions/setup-node@v6`, `softprops/action-gh-release@v3`). `.gitattributes` marks `/web export-ignore`.
