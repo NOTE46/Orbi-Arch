@@ -56,7 +56,7 @@ def _create_app_with_session(tmp_path: Path, repo_dir: Path) -> tuple[TestClient
     session, _ = scan_local_repo(str(repo_dir))
     db.upsert_session(session)
     app = create_app(db=db, vault=vault)
-    return TestClient(app), db, session.session.id
+    return TestClient(app, base_url="http://127.0.0.1:8000"), db, session.session.id
 
 
 def test_analysis_endpoint_scopes_and_errors(tmp_path: Path):
@@ -188,7 +188,7 @@ def test_diff_endpoint_git_repo_and_validation(tmp_path: Path):
     db.upsert_session(plain_session)
     db.upsert_session(gh_session)
 
-    with TestClient(create_app(db=db, vault=vault)) as client:
+    with TestClient(create_app(db=db, vault=vault), base_url="http://127.0.0.1:8000") as client:
         r_diff = client.post(
             f"/api/sessions/{git_session.session.id}/diff",
             json={"ref_a": "HEAD~1", "ref_b": "HEAD", "scope": "hld"},
@@ -253,7 +253,7 @@ def test_static_frontend_index_serving(tmp_path: Path, monkeypatch):
     real_index = REPO_ROOT / "frontend" / "dist" / "index.html"
     if real_index.is_file():
         db = OrbiDB(tmp_path / "test_static_real.db")
-        with TestClient(create_app(db=db, vault=MemoryKeyVault())) as client:
+        with TestClient(create_app(db=db, vault=MemoryKeyVault()), base_url="http://127.0.0.1:8000") as client:
             r = client.get("/")
             assert r.status_code == 200
             assert "text/html" in r.headers.get("content-type", "")
@@ -267,7 +267,7 @@ def test_static_frontend_index_serving(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(server_module, "__file__", str(fake_server))
 
     db = OrbiDB(tmp_path / "test_static_tmp.db")
-    with TestClient(create_app(db=db, vault=MemoryKeyVault())) as client:
+    with TestClient(create_app(db=db, vault=MemoryKeyVault()), base_url="http://127.0.0.1:8000") as client:
         r_idx = client.get("/")
         assert r_idx.status_code == 200
         assert "ORBI" in r_idx.text

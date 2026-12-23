@@ -38,9 +38,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set +e
-          orbi-arch check . --no-color > "$RUNNER_TEMP/orbi-check.txt" 2>&1
+          orbi-arch check . --install-packs --no-color > "$RUNNER_TEMP/orbi-check.txt" 2>&1
           CHECK_EXIT=$?
-          orbi-arch diff "$BASE_SHA" "$HEAD_SHA" --format markdown --no-color > "$RUNNER_TEMP/orbi-diff.md" 2>&1
+          orbi-arch diff "$BASE_SHA" "$HEAD_SHA" --install-packs --format markdown --no-color > "$RUNNER_TEMP/orbi-diff.md" 2>&1
           DIFF_EXIT=$?
           echo "check_exit=$CHECK_EXIT" >> "$GITHUB_OUTPUT"
           echo "diff_exit=$DIFF_EXIT" >> "$GITHUB_OUTPUT"

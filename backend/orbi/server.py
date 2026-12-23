@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from orbi.api_models import (
     AppSettings,
@@ -84,6 +85,8 @@ def create_app(
                 if origin != ALLOWED_ORIGIN and not same_origin:
                     return JSONResponse({"detail": "Forbidden origin"}, status_code=403)
         return await call_next(request)
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
 
     jobs: dict[str, dict[str, Any]] = {}
 

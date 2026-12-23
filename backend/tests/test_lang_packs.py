@@ -258,7 +258,7 @@ def test_fastapi_languages_endpoints_and_sse_warning(tmp_path: Path):
 
     app = create_app(db=db, vault=vault, cache_dir=cache_dir)
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         # 1. GET /api/languages
         r_get = client.get("/api/languages")
         assert r_get.status_code == 200

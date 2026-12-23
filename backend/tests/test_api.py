@@ -36,7 +36,7 @@ def test_health_and_origin_security_guard(tmp_path: Path):
     vault = MemoryKeyVault()
     app = create_app(db=db, vault=vault)
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         # 1. Healthcheck
         r_health = client.get("/api/health")
         assert r_health.status_code == 200
@@ -75,7 +75,7 @@ def test_write_only_api_key_vault_and_settings_persistence(tmp_path: Path):
 
     secret_key = "sk-supersecret1234567890abcd"
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         # Save OpenAI key
         r_put = client.put("/api/providers/openai/key", json={"api_key": secret_key})
         assert r_put.status_code == 200
@@ -125,7 +125,7 @@ def test_end_to_end_deterministic_scan_sse_and_crud(tmp_path: Path):
     vault = MemoryKeyVault()
     app = create_app(db=db, vault=vault)
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         # Start scan with use_ai=True (fallback path since models are blank by default)
         r_start = client.post("/api/scans", json={"source_type": "local", "target": str(repo_dir), "use_ai": True})
         assert r_start.status_code == 202
@@ -237,7 +237,7 @@ def test_mocked_two_tier_ai_synthesis_and_guardrails(tmp_path: Path):
     mock_transport = httpx.MockTransport(mock_handler)
     app = create_app(db=db, vault=vault, llm_transport=mock_transport)
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         # First scan: executes AI synthesis
         r1 = client.post("/api/scans", json={"source_type": "local", "target": str(repo_dir), "use_ai": True})
         assert r1.status_code == 202
@@ -283,7 +283,7 @@ def test_real_readonly_api_scan_frontend(tmp_path: Path):
     vault = MemoryKeyVault()
     app = create_app(db=db, vault=vault)
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         r = client.post("/api/scans", json={"source_type": "local", "target": str(REPO_ROOT / "frontend"), "use_ai": False})
         assert r.status_code == 202
         job_id = r.json()["job_id"]

@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
-from orbi.graph_builder import scan_local_repo
+from orbi.graph_builder import scan_local_repo_detailed
 from orbi.metrics import compute_analysis
 from orbi.schema import RenderSession
 
@@ -98,7 +98,13 @@ def _run_git(args: list[str], *, check: bool = True) -> subprocess.CompletedProc
     return subprocess.run(["git", *args], shell=False, capture_output=True, text=True, check=check)
 
 
-def diff_git_refs(repo_path: Path, ref_a: str, ref_b: str = "HEAD", scope: Scope = "hld") -> dict[str, Any]:
+def diff_git_refs(
+    repo_path: Path,
+    ref_a: str,
+    ref_b: str = "HEAD",
+    scope: Scope = "hld",
+    cache_dir: Path | None = None,
+) -> dict[str, Any]:
     """Compare two git refs via temporary detached worktrees without modifying the working tree."""
     validate_git_ref(ref_a)
     validate_git_ref(ref_b)
@@ -123,9 +129,10 @@ def diff_git_refs(repo_path: Path, ref_a: str, ref_b: str = "HEAD", scope: Scope
                 except subprocess.CalledProcessError as exc:
                     raise ValueError(f"Failed to checkout git ref '{ref}': {exc.stderr.strip() or exc.stdout.strip() or exc}") from exc
                 created.append(wt)
-            session_a, _ = scan_local_repo(str(wt_a))
-            session_b, _ = scan_local_repo(str(wt_b))
+            session_a, _, scan_a = scan_local_repo_detailed(str(wt_a), cache_dir=cache_dir)
+            session_b, _, scan_b = scan_local_repo_detailed(str(wt_b), cache_dir=cache_dir)
             result = diff_sessions(session_a, session_b, scope=scope)
+            result["missing_packs"] = sorted(set(scan_a.missing_packs) | set(scan_b.missing_packs))
         finally:
             for wt in reversed(created):
                 _run_git(["-C", str(repo_root), "worktree", "remove", "--force", str(wt)], check=False)
@@ -147,8 +154,16 @@ def format_diff_markdown(diff_result: dict[str, Any]) -> str:
     added_edges, removed_edges = diff_result.get("added_edges", []), diff_result.get("removed_edges", [])
     new_cycles, resolved_cycles = diff_result.get("new_cycles", []), diff_result.get("resolved_cycles", [])
     blast_deltas = diff_result.get("blast_deltas", [])
-    lines = [
-        header, "", f"Scope: `{scope}`", "", "| Metric | Count |", "| --- | ---: |",
+    missing_packs = diff_result.get("missing_packs") or []
+    lines = [header, "", f"Scope: `{scope}`"]
+    if missing_packs:
+        packs_str = ", ".join(f"`{p}`" for p in missing_packs)
+        lines += [
+            "",
+            f"> **Warning:** Missing language pack(s): {packs_str}. Verified edges are incomplete; re-run with `--install-packs`.",
+        ]
+    lines += [
+        "", "| Metric | Count |", "| --- | ---: |",
         f"| Added nodes | {len(added_nodes)} |", f"| Removed nodes | {len(removed_nodes)} |",
         f"| Added edges | {len(added_edges)} |", f"| Removed edges | {len(removed_edges)} |",
         f"| New cycles | {len(new_cycles)} |", f"| Resolved cycles | {len(resolved_cycles)} |",

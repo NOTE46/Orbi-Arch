@@ -41,7 +41,7 @@ def test_rescan_preserves_identity_and_overrides_with_pruning(tmp_path: Path):
     vault = MemoryKeyVault()
     app = create_app(db=db, vault=vault)
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         # 1. Initial scan
         r_start = client.post("/api/scans", json={"source_type": "local", "target": str(repo_dir), "use_ai": False})
         assert r_start.status_code == 202
@@ -119,7 +119,7 @@ def test_rescan_error_and_security_guards(tmp_path: Path):
     vault = MemoryKeyVault()
     app = create_app(db=db, vault=vault)
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         # 1. Nonexistent session -> 404
         r_404 = client.post("/api/sessions/nonexistent_session/rescan")
         assert r_404.status_code == 404

@@ -421,7 +421,7 @@ def test_new_pack_size_bytes_selective_delete_and_api_updates(tmp_path: Path) ->
     app = create_app(db=db, vault=MemoryKeyVault(), cache_dir=cache_dir)
     origin = {"Origin": "http://127.0.0.1:5173"}
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         api_packs = {p["id"]: p for p in client.get("/api/languages").json()}
         assert len(api_packs) == 10
         assert api_packs["kotlin"]["installed"] is True and api_packs["kotlin"]["size_bytes"] == len(kt_bytes)
@@ -503,7 +503,7 @@ def test_uninstalled_new_packs_degrade_gracefully_with_zero_network(tmp_path: Pa
     # SSE warning mentions Kotlin, PHP, Dart
     db = OrbiDB(tmp_path / "sse_new.db")
     app = create_app(db=db, vault=MemoryKeyVault(), cache_dir=cache_dir)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         r_scan = client.post(
             "/api/scans",
             json={"source_type": "local", "target": str(repo), "use_ai": False},

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from orbi.diff import diff_git_refs, format_diff_markdown
-from orbi.graph_builder import scan_local_repo
+from orbi.graph_builder import scan_local_repo_detailed
 from orbi.metrics import compute_analysis
 from orbi.rules import DEFAULT_RULES_FILENAME, evaluate_rules, load_rules
 
@@ -40,6 +40,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_scan.add_argument("--open", action="store_true", help="Save session locally, serve UI on 127.0.0.1, and open browser.")
     p_scan.add_argument("--port", type=int, default=8000, help="Local port for --open server (default: 8000).")
+    p_scan.add_argument("--install-packs", action="store_true", help="Download missing language packs before scanning.")
     p_scan.add_argument("--no-color", action="store_true", help="Disable ANSI colors.")
 
     p_check = subs.add_parser("check", help=f"Evaluate {DEFAULT_RULES_FILENAME} architecture rules.")
@@ -47,6 +48,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--config", default=None, help=f"Path to rules TOML file (default: <path>/{DEFAULT_RULES_FILENAME}).")
     p_check.add_argument("--scope", choices=("hld", "lld"), default="hld", help="Analysis scope (default: hld).")
     p_check.add_argument("--json", action="store_true", help="Emit JSON output.")
+    p_check.add_argument("--install-packs", action="store_true", help="Download missing language packs before checking.")
     p_check.add_argument("--no-color", action="store_true", help="Disable ANSI colors.")
 
     p_diff = subs.add_parser("diff", help="Diff verified architecture graphs between two git refs.")
@@ -55,9 +57,30 @@ def _build_parser() -> argparse.ArgumentParser:
     p_diff.add_argument("--repo", default=".", help="Repository path (default: .).")
     p_diff.add_argument("--scope", choices=("hld", "lld"), default="hld", help="Analysis scope (default: hld).")
     p_diff.add_argument("--format", choices=("text", "markdown", "json"), default="text", help="Output format.")
+    p_diff.add_argument("--install-packs", action="store_true", help="Download missing language packs before diffing.")
     p_diff.add_argument("--no-color", action="store_true", help="Disable ANSI colors.")
 
     return parser
+
+
+def _ensure_missing_packs(
+    missing: list[str],
+    install_packs: bool,
+    cache_dir: Path | None = None,
+) -> list[str]:
+    if not missing or not install_packs:
+        return list(missing)
+    from orbi.lang_packs import install_pack
+
+    failed: list[str] = []
+    for pid in missing:
+        print(f"Installing missing language pack: {pid}...", file=sys.stderr)
+        try:
+            install_pack(pid, cache_dir=cache_dir)
+        except Exception as exc:
+            print(f"Error: failed to install language pack '{pid}': {exc}", file=sys.stderr)
+            failed.append(pid)
+    return failed
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
@@ -65,10 +88,28 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         print(f"Error: invalid port {args.port} (must be 1-65535).", file=sys.stderr)
         return 2
     try:
-        session, _ = scan_local_repo(str(Path(args.path)))
+        session, _, scan = scan_local_repo_detailed(str(Path(args.path)))
     except (ValueError, FileNotFoundError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
+
+    missing_packs = list(scan.missing_packs)
+    if missing_packs and args.install_packs:
+        _ensure_missing_packs(missing_packs, True)
+        try:
+            session, _, scan = scan_local_repo_detailed(str(Path(args.path)))
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        missing_packs = list(scan.missing_packs)
+
+    if missing_packs:
+        packs_str = ", ".join(missing_packs)
+        print(
+            f"Warning: missing language pack(s): {packs_str}. Verified edges are incomplete; "
+            "re-run with --install-packs or install them in Settings.",
+            file=sys.stderr,
+        )
 
     if args.open:
         import uvicorn
@@ -93,6 +134,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     if args.json:
         payload: dict[str, Any] = {
             **analysis,
+            "missing_packs": missing_packs,
             "session": {
                 "id": meta.id,
                 "name": meta.name,
@@ -147,9 +189,43 @@ def _cmd_check(args: argparse.Namespace) -> int:
         return 0
 
     try:
-        session, _ = scan_local_repo(str(target))
+        session, _, scan = scan_local_repo_detailed(str(target))
     except (ValueError, FileNotFoundError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    missing_packs = list(scan.missing_packs)
+    if missing_packs and args.install_packs:
+        _ensure_missing_packs(missing_packs, True)
+        try:
+            session, _, scan = scan_local_repo_detailed(str(target))
+        except (ValueError, FileNotFoundError, OSError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        missing_packs = list(scan.missing_packs)
+
+    if missing_packs:
+        packs_str = ", ".join(missing_packs)
+        msg = (
+            f"Missing language pack(s): {packs_str}. Verified edges are incomplete; "
+            f"re-run with `orbi-arch check {target} --install-packs` or install them in Settings."
+        )
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "passed": False,
+                        "config_found": True,
+                        "exit_code": 2,
+                        "missing_packs": missing_packs,
+                        "error": msg,
+                        "checks": [],
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            print(f"Error: {msg}", file=sys.stderr)
         return 2
 
     result = evaluate_rules(session, rules, args.scope)
@@ -173,11 +249,42 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:
+    repo_path = Path(args.repo)
+    attempted: set[str] = set()
+    if args.install_packs:
+        try:
+            _, _, pre_scan = scan_local_repo_detailed(str(repo_path))
+            if pre_scan.missing_packs:
+                attempted.update(pre_scan.missing_packs)
+                _ensure_missing_packs(pre_scan.missing_packs, True)
+        except (ValueError, FileNotFoundError, OSError):
+            pass
+
     try:
-        result = diff_git_refs(Path(args.repo), args.ref_a, args.ref_b, scope=args.scope)
+        result = diff_git_refs(repo_path, args.ref_a, args.ref_b, scope=args.scope)
     except (ValueError, FileNotFoundError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
+
+    missing_packs = list(result.get("missing_packs") or [])
+    if missing_packs and args.install_packs:
+        to_install = [p for p in missing_packs if p not in attempted]
+        if to_install:
+            _ensure_missing_packs(to_install, True)
+            try:
+                result = diff_git_refs(repo_path, args.ref_a, args.ref_b, scope=args.scope)
+            except (ValueError, FileNotFoundError, OSError) as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 2
+            missing_packs = list(result.get("missing_packs") or [])
+
+    if missing_packs:
+        packs_str = ", ".join(missing_packs)
+        print(
+            f"Warning: missing language pack(s): {packs_str}. Verified edges are incomplete; "
+            "re-run with --install-packs or install them in Settings.",
+            file=sys.stderr,
+        )
 
     if args.format == "json":
         print(json.dumps(result, indent=2))

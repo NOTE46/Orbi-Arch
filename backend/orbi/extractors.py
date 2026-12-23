@@ -73,8 +73,25 @@ def _extract_py(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport
             return
         if ntype == "import_from_statement":
             s = _fld(node, "module_name")
-            if s:
-                imports.append(RawImport(module=s, line=line, is_relative=s.startswith(".")))
+            if not s:
+                return
+            is_rel = s.startswith(".")
+            imported_names: list[str] = []
+            for ch in node.children_by_field_name("name"):
+                if ch.type == "dotted_name":
+                    n = ch.text.decode("utf-8")
+                    if n:
+                        imported_names.append(n)
+                elif ch.type == "aliased_import":
+                    n = _fld(ch, "name")
+                    if n:
+                        imported_names.append(n)
+            if imported_names:
+                for imp_name in imported_names:
+                    combined = f"{s}{imp_name}" if s.endswith(".") else f"{s}.{imp_name}"
+                    imports.append(RawImport(module=combined, line=line, is_relative=is_rel))
+            else:
+                imports.append(RawImport(module=s, line=line, is_relative=is_rel))
             return
         if ntype == "class_definition":
             _add_sym(symbols, "class", _fld(node, "name"), line)

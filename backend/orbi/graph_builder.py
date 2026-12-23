@@ -113,15 +113,12 @@ def resolve_import_target(
     if language == "python":
         suffixes = ("", ".py", "/__init__.py")
 
-        def _py(cand: str) -> str | None:
+        def _py_exact(cand: str) -> str | None:
+            if not cand:
+                return None
             for s in suffixes:
                 if cand + s in known_files:
                     return cand + s
-            if "/" in cand:
-                p = posixpath.dirname(cand)
-                for s in suffixes:
-                    if p + s in known_files:
-                        return p + s
             return None
 
         if imp.is_relative:
@@ -135,14 +132,24 @@ def resolve_import_target(
             if rem:
                 target_parts.append(rem)
             cand = "/".join(target_parts)
-            return _py(cand) if cand else None
+            if not cand:
+                return None
+            if hit := _py_exact(cand):
+                return hit
+            if rem and "/" in cand:
+                return _py_exact(posixpath.dirname(cand))
+            return None
         parts = [p for p in src_dir.split("/") if p]
         search_dirs = ["/".join(parts[:i]) for i in range(len(parts), 0, -1)] + ["", "src", "app", "lib", "backend", "backend/src"]
         rel = mod.replace(".", "/")
         for d in search_dirs:
-            res = _py(posixpath.join(d, rel) if d else rel)
-            if res:
-                return res
+            if hit := _py_exact(posixpath.join(d, rel) if d else rel):
+                return hit
+        if "/" in rel:
+            parent_rel = posixpath.dirname(rel)
+            for d in search_dirs:
+                if hit := _py_exact(posixpath.join(d, parent_rel) if d else parent_rel):
+                    return hit
         return None
 
     if language in ("c", "cpp"):
@@ -433,5 +440,12 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
     return session, structural_ir
 
 
+def scan_local_repo_detailed(raw_path: str, cache_dir: Path | None = None) -> tuple[RenderSession, StructuralIR, ScanResult]:
+    scan = scan_repository(resolve_local_repo(raw_path), cache_dir=cache_dir)
+    session, structural_ir = build_render_session(scan)
+    return session, structural_ir, scan
+
+
 def scan_local_repo(raw_path: str) -> tuple[RenderSession, StructuralIR]:
-    return build_render_session(scan_repository(resolve_local_repo(raw_path)))
+    session, structural_ir, _ = scan_local_repo_detailed(raw_path)
+    return session, structural_ir
