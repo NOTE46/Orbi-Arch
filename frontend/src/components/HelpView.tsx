@@ -46,7 +46,7 @@ export function HelpView({ onNewSession, onOpenSettings, onOpenLanguages }: Help
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-2xl font-semibold tracking-tight text-fg">Help &amp; Reference</h1>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-elevated text-muted border border-line">
-                v0.2.0
+                v0.2.1
               </span>
             </div>
             <p className="text-xs sm:text-sm text-muted mt-1">
@@ -114,11 +114,11 @@ export function HelpView({ onNewSession, onOpenSettings, onOpenLanguages }: Help
           </div>
         </section>
 
-        {/* Analysis, Rules & Diff Drawer (v0.2.0) */}
+        {/* Analysis, Rules & Diff Drawer (v0.2.1) */}
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Analysis, Rules &amp; Diff Drawer</h2>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-accent border border-line">v0.2.0</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-accent border border-line">v0.2.1</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="bg-surface border border-line rounded-xl p-4 space-y-2">

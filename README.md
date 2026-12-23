@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.2.0)
+# ORBI-ARCH (v0.2.1)
 
 > Local-first, 0-token deterministic HLD/LLD architecture mapper, CLI analyzer, `.orbiarch.toml` rules enforcer, and Git commit diff tool for local repositories and GitHub URLs.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.2.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.2.1-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -39,7 +39,7 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --open
 ```
 
-For the pre-built release archive (`orbi-arch-local-v0.2.0.zip`), direct GitHub install, and dev setup (`start-orbi.ps1` / `127.0.0.1:5173`), see [docs/getting-started.md](docs/getting-started.md).
+For the pre-built release archive (`orbi-arch-local-v0.2.1.zip`), direct GitHub install, and dev setup (`start-orbi.ps1` / `127.0.0.1:5173`), see [docs/getting-started.md](docs/getting-started.md).
 
 ---
 

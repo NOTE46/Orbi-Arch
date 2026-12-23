@@ -1,4 +1,4 @@
-"""Tests for ORBI v0.2.0 API endpoints (analysis, path, rules, diff, CSRF, static UI)."""
+"""Tests for ORBI v0.2.1 API endpoints (analysis, path, rules, diff, CSRF, static UI)."""
 
 from __future__ import annotations
 

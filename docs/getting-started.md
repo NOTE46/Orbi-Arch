@@ -2,7 +2,7 @@
 
 # Getting Started
 
-This guide covers installing ORBI-ARCH `v0.2.0`, launching the local workspace, downloading AST language packs, and running your first architecture scan.
+This guide covers installing ORBI-ARCH `v0.2.1`, launching the local workspace, downloading AST language packs, and running your first architecture scan.
 
 ## Prerequisites
 
@@ -28,12 +28,12 @@ pip install --no-deps --no-build-isolation -e backend
 Install just the `orbi-arch` CLI without cloning the repository (ideal for CI or standalone terminal checks):
 
 ```bash
-pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.0#subdirectory=backend"
+pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.1#subdirectory=backend"
 ```
 
 ### 3. Local Release Archive
 
-Download `orbi-arch-local-v0.2.0.zip` from the `v0.2.0` release if you want a pre-built frontend bundle (`frontend/dist/`) alongside the Python backend (`backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`), `start-orbi.ps1`, `README.md`, `LICENSE` (if present), and `docs/ci-pr-comment.yml`. The archive excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
+Download `orbi-arch-local-v0.2.1.zip` from the `v0.2.1` release if you want a pre-built frontend bundle (`frontend/dist/`) alongside the Python backend (`backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`), `start-orbi.ps1`, `README.md`, `LICENSE` (if present), and `docs/ci-pr-comment.yml`. The archive excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
 
 ## Running the Local Workspace
 
@@ -75,7 +75,7 @@ Open `http://127.0.0.1:5173` in your browser.
 
 ### Option C: Single-Port CLI Launch (`--open`)
 
-If `frontend/dist/` is built (for example, inside `orbi-arch-local-v0.2.0.zip` or after `npm run build` in `frontend/`), scan and open any local repository in one step:
+If `frontend/dist/` is built (for example, inside `orbi-arch-local-v0.2.1.zip` or after `npm run build` in `frontend/`), scan and open any local repository in one step:
 
 ```bash
 orbi-arch scan /path/to/repo --open --port 8000
@@ -140,7 +140,7 @@ If a scanned repository contains files for an uninstalled pack, AST edge extract
 - **Missing language pack warning during scan:** Install the matching pack in **Settings -> Languages** and re-scan the session.
 - **Re-scan disabled for demo sessions:** Demo sessions are read-only snapshots and cannot be rescanned via `/api/sessions/{session_id}/rescan`.
 - **No AST edges for `.rb`, `.php`, `.kt`, `.vue`, `.sql`, etc.:** Those 14 secondary extensions are only indexed when zero primary files are found, with `language="other"` and no AST symbol/import extraction.
-- **Need to verify the backend version?** Check `GET http://127.0.0.1:8000/api/health`, which returns `"version": "0.2.0"` (internal `RenderSession.schema_version` remains `"0.1"`).
+- **Need to verify the backend version?** Check `GET http://127.0.0.1:8000/api/health`, which returns `"version": "0.2.1"` (internal `RenderSession.schema_version` remains `"0.1"`).
 
 ## Next Steps
 

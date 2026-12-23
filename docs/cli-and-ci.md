@@ -13,10 +13,10 @@ pip install -r backend/requirements.txt
 pip install --no-deps --no-build-isolation -e backend
 ```
 
-Or install directly from the `v0.2.0` release tag:
+Or install directly from the `v0.2.1` release tag:
 
 ```bash
-pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.0#subdirectory=backend"
+pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.1#subdirectory=backend"
 ```
 
 ## Subcommands & Shorthand
@@ -149,7 +149,7 @@ Key workflow design choices in [ci-pr-comment.yml](ci-pr-comment.yml):
 
 - **Triggers & permissions:** `pull_request` (`opened`, `synchronize`, `reopened`) with `contents: read` and `pull-requests: write`, plus concurrency cancellation per PR.
 - **Full history checkout:** `actions/checkout@v6` with `fetch-depth: 0` so `BASE_SHA` and `HEAD_SHA` resolve cleanly in detached worktrees.
-- **Pinned CLI install:** `actions/setup-python@v6` (`python-version: "3.13"`) followed by `pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.0#subdirectory=backend"`.
+- **Pinned CLI install:** `actions/setup-python@v6` (`python-version: "3.13"`) followed by `pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.1#subdirectory=backend"`.
 - **Non-blocking capture before comment:** Runs `orbi-arch check . --install-packs --no-color` and `orbi-arch diff "$BASE_SHA" "$HEAD_SHA" --install-packs --format markdown --no-color` with `set +e`, saving `check_exit` and `diff_exit` to `GITHUB_OUTPUT`.
 - **Sticky PR comment:** Uses `actions/github-script@v8` with marker `<!-- orbi-arch-report -->` to update one comment per PR instead of posting duplicates. Truncates check output to 15,000 chars and diff Markdown to 45,000 chars.
 - **Fork safety:** Skips posting comments on fork PRs (`github.event.pull_request.head.repo.full_name == github.repository`).

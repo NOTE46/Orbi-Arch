@@ -62,7 +62,7 @@ def create_app(
 ) -> FastAPI:
     database = db or OrbiDB()
     key_vault = vault or OSKeyVault()
-    app = FastAPI(title="ORBI Architecture Engine", version="0.2.0")
+    app = FastAPI(title="ORBI Architecture Engine", version="0.2.1")
 
     app.add_middleware(
         CORSMiddleware,
@@ -92,7 +92,7 @@ def create_app(
 
     @app.get("/api/health", response_model=HealthResponse)
     def get_health() -> HealthResponse:
-        return HealthResponse(status="ok", version="0.2.0", db_path=str(database.db_path), keyring_available=key_vault.is_available())
+        return HealthResponse(status="ok", version="0.2.1", db_path=str(database.db_path), keyring_available=key_vault.is_available())
 
     @app.get("/api/languages", response_model=list[LanguagePackStatus])
     def get_languages() -> list[LanguagePackStatus]:

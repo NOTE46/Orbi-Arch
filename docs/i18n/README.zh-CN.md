@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.2.0)
+# ORBI-ARCH (v0.2.1)
 
 > 本地优先、零 Token 消耗的确定性 HLD/LLD 架构映射工具、CLI 分析器、`.orbiarch.toml` 规则校验器与 Git 提交差异对比工具，支持本地仓库与 GitHub URL。
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.2.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.2.1-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -39,7 +39,7 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --open
 ```
 
-关于预构建发布包（`orbi-arch-local-v0.2.0.zip`）、直接从 GitHub 安装以及开发环境配置（`start-orbi.ps1` / `127.0.0.1:5173`），请参阅 [docs/getting-started.md](../getting-started.md)。
+关于预构建发布包（`orbi-arch-local-v0.2.1.zip`）、直接从 GitHub 安装以及开发环境配置（`start-orbi.ps1` / `127.0.0.1:5173`），请参阅 [docs/getting-started.md](../getting-started.md)。
 
 ---
 

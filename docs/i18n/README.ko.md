@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.2.0)
+# ORBI-ARCH (v0.2.1)
 
 > 로컬 저장소와 GitHub URL을 지원하는 로컬 우선, 0 토큰, 결정론적 HLD/LLD 아키텍처 매퍼, CLI 분석기, `.orbiarch.toml` 규칙 검사기 및 Git 커밋 diff 도구입니다.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.2.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.2.1-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -39,7 +39,7 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --open
 ```
 
-사전 빌드된 릴리스 아카이브(`orbi-arch-local-v0.2.0.zip`), GitHub 직접 설치 및 개발 환경 구성(`start-orbi.ps1` / `127.0.0.1:5173`)은 [docs/getting-started.md](../getting-started.md)를 참고하세요.
+사전 빌드된 릴리스 아카이브(`orbi-arch-local-v0.2.1.zip`), GitHub 직접 설치 및 개발 환경 구성(`start-orbi.ps1` / `127.0.0.1:5173`)은 [docs/getting-started.md](../getting-started.md)를 참고하세요.
 
 ---
 

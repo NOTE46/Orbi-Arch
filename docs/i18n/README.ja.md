@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.2.0)
+# ORBI-ARCH (v0.2.1)
 
 > ローカルリポジトリおよび GitHub URL に対応した、ローカルファースト・0 トークン・決定論的な HLD/LLD アーキテクチャマッパー、CLI アナライザー、`.orbiarch.toml` ルールチェッカー、Git コミット差分ツール。
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.2.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.2.1-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -39,7 +39,7 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --open
 ```
 
-ビルド済みリリースアーカイブ（`orbi-arch-local-v0.2.0.zip`）、GitHub からの直接インストール、開発環境のセットアップ（`start-orbi.ps1` / `127.0.0.1:5173`）については、[docs/getting-started.md](../getting-started.md) を参照してください。
+ビルド済みリリースアーカイブ（`orbi-arch-local-v0.2.1.zip`）、GitHub からの直接インストール、開発環境のセットアップ（`start-orbi.ps1` / `127.0.0.1:5173`）については、[docs/getting-started.md](../getting-started.md) を参照してください。
 
 ---
 

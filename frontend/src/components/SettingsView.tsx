@@ -753,7 +753,7 @@ export function SettingsView({
           <div className="bg-surface border border-line rounded-2xl p-5 space-y-2">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-semibold text-fg">ORBI-ARCH</h3>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-elevated text-muted border border-line">Local v0.2.0</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-elevated text-muted border border-line">Local v0.2.1</span>
             </div>
             <p className="text-xs text-muted leading-relaxed">Local-first interactive codebase architecture explorer.</p>
           </div>
