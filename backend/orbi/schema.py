@@ -133,6 +133,12 @@ class RawImport(BaseModel):
     is_relative: bool
 
 
+class ApiEndpoint(BaseModel):
+    path: str
+    method: str = ""
+    line: int = Field(ge=1)
+
+
 class ScannedFile(BaseModel):
     rel_path: str
     language: SupportedLanguage
@@ -141,6 +147,8 @@ class ScannedFile(BaseModel):
     symbols: list[CodeSymbol] = Field(default_factory=list)
     imports: list[RawImport] = Field(default_factory=list)
     namespace: str = ""
+    api_routes: list[ApiEndpoint] = Field(default_factory=list)
+    api_calls: list[ApiEndpoint] = Field(default_factory=list)
 
 
 class ScanResult(BaseModel):

@@ -2,9 +2,9 @@
 
 # Architecture & Security
 
-ORBI-ARCH `v0.2.1` is a strictly local, deterministic architecture analyzer pairing a Python FastAPI engine and stdlib CLI with a React/Vite canvas UI.
+ORBI-ARCH `v0.3.0` is a strictly local, deterministic architecture analyzer pairing a Python FastAPI engine and stdlib CLI with a React/Vite canvas UI.
 
-- **App version:** `v0.2.1` (`__version__ = "0.2.1"`, `FastAPI(version="0.2.1")`, `/api/health` returns `version: "0.2.1"`, `frontend/package.json` `"version": "0.2.1"`)
+- **App version:** `v0.3.0` (`__version__ = "0.3.0"`, `FastAPI(version="0.3.0")`, `/api/health` returns `version: "0.3.0"`, `frontend/package.json` `"version": "0.3.0"`)
 - **Internal session schema:** `RenderSession.schema_version` remains `"0.1"`
 
 ## System Overview
@@ -54,9 +54,15 @@ All 10 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py
 - **Test isolation:** test files are placed in `c_tests` with zero production edges.
 - **Re-scan override preservation:** re-scanning a local/remote session keeps dragged `positions` and custom `renamed` overrides for all surviving container and node IDs.
 
+## Cross-Layer API Route Linking & Import Guards
+
+- **Cross-layer API route linking (`backend/orbi/api_linker.py`):** 0-token stdlib regex extraction matches frontend `/api/...` (and `/v1/...`, `/v2/...`) calls (`fetch`, `EventSource`, `axios`, etc.) to backend route handlers in Python (FastAPI/Starlette/Flask, including same-file `APIRouter`/`Blueprint` prefixes), TypeScript/JavaScript (Express/Fastify/Hono/Koa), and Go. Paths normalize `{name}`, `:name`, and `${...}` to `{param}`. Matches emit standard verified LLD edges (`HTTP <normalized_path>` for API-only edges, keeping `"imports"` and merging evidence if an AST edge already exists) while skipping self-edges and tests, rolling up automatically to HLD edges such as `c_frontend -> c_backend`.
+- **TS/JS bare-import guard (`v0.3.0`):** `resolve_import_target` skips `node:*` builtins, `@scope/pkg` scoped npm packages, and single-segment bare package names (e.g., `'react'`, `'path'`, `'zod'`). Relative imports (`./`, `../`), `@/`/`~/` aliases, and multi-segment non-scoped imports (`tsconfig` `baseUrl`) remain supported.
+- **Python 3 stdlib & package-shadowing guard (`v0.3.0`):** absolute Python imports whose top-level package is in `sys.stdlib_module_names` return `None`, and ancestor directories containing `__init__.py` are excluded from `search_dirs` so sibling packages cannot shadow stdlib modules (relative imports remain supported).
+
 ## HTTP API Reference (`backend/orbi/server.py`)
 
-### New `v0.2.1` Endpoints
+### Analysis, Rules & Diff Endpoints
 
 | Method | Path | Request / Query | Response / Notes |
 | --- | --- | --- | --- |
@@ -98,8 +104,8 @@ All 10 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py
 
 ## Performance Budget, Testing & Release Packaging
 
-- **Initial JS bundle budget:** `frontend/dist/assets/index-*.js` must stay `<= 105 KiB` (`107,520` bytes) gzipped level 9 (currently `93.10 KiB` / `95,337` bytes).
+- **Initial JS bundle budget:** `frontend/dist/assets/index-*.js` must stay `<= 105 KiB` (`107,520` bytes) gzipped level 9 (currently `93.35 KiB` / `95,593` bytes).
 - **Lazy-loaded frontend chunks:** `ArchitectureCanvas`, `AnalysisDrawer`, `refactorContext`, `SettingsView`, `HelpView`, `exportGraph`, and `layout`.
-- **Test suite:** `73` passing `pytest` tests under `backend/tests/`.
-- **Local release archive (`orbi-arch-local-v0.2.1.zip`):** includes `backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`, `frontend/dist/`, `start-orbi.ps1`, `README.md`, `LICENSE` (if present), and `docs/ci-pr-comment.yml`; excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
+- **Test suite:** `78` passing `pytest` tests under `backend/tests/`.
+- **Local release archive (`orbi-arch-local-v0.3.0.zip`):** includes `backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`, `frontend/dist/`, `start-orbi.ps1`, `README.md`, `LICENSE`, and `docs/ci-pr-comment.yml`; excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
 - **Release workflow (`.github/workflows/release.yml`):** uses Node-24-ready actions (`actions/checkout@v6`, `actions/setup-python@v6`, `actions/setup-node@v6`, `softprops/action-gh-release@v3`). `.gitattributes` marks `/web export-ignore`.

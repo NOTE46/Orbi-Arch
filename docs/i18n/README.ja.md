@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.2.1)
+# ORBI-ARCH (v0.3.0)
 
-> ローカルリポジトリおよび GitHub URL に対応した、ローカルファースト・0 トークン・決定論的な HLD/LLD アーキテクチャマッパー、CLI アナライザー、`.orbiarch.toml` ルールチェッカー、Git コミット差分ツール。
+> 前回のコミットからの変更を可視化：ローカルリポジトリおよび GitHub URL に対応した、ローカルファースト・0 トークン・決定論的な HLD/LLD アーキテクチャマッパー、クロスレイヤー API ルートリンカー、`.orbiarch.toml` ルールチェッカー、Git コミット差分ツール。
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.2.1-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -20,7 +20,9 @@
 
 ## ORBI-ARCH を選ぶ理由
 
+- **前回のコミットからの変更を可視化**：ターミナルで `orbi-arch diff HEAD~1 HEAD` を実行するか、セッションヘッダーの **Diff Last Commit** をクリックすると、追加・削除されたエッジをキャンバス上に直接重ね合わせて表示できます。
 - **0 トークンのオフライン Tree-sitter AST グラフ**：10 個のオンデマンド言語パック（Python、TypeScript/JS［Vue & Svelte SFC を含む］、C/C++、Java、Go、Rust、C#、Kotlin、PHP、Dart）に対応し、検証済みの `file:line` 根拠と分離された `Tests` コンテナを提供します。
+- **0 トークンのクロスレイヤー フロントエンド <-> バックエンド API ルート連携**：フロントエンドの `/api/...` 呼び出しを FastAPI、Express/Fastify/Hono/Koa、Go のルートハンドラに決定論的に対応付け、LLD から HLD へ自動ロールアップされる検証済みエッジとして可視化します。
 - **インタラクティブな HLD -> LLD キャンバス**：遅延読み込みされる **Analysis / Rules / Diff** ドロワーを備え、Tarjan の循環依存検出、`Ca`/`Ce`/`I` ホットスポット、Shortest Path、`.orbiarch.toml` 違反、Git worktree 差分オーバーレイを確認できます。
 - **インスペクタとコーディングエージェント向けエクスポート**：**Highlight Blast Radius**（推移的な下流影響範囲の強調表示）と **Copy Refactor Context**（検証済み 1 ホップ Markdown + `file:line` 根拠のコピー）に加え、**Mermaid**、**SVG**、**2x PNG**、**JSON** のエクスポートに対応しています。
 - **標準ライブラリのみの `orbi-arch` CLI**（`scan`、`check`、`diff`）と、そのまま導入できる GitHub Actions の PR コメントボット（[docs/ci-pr-comment.yml](../ci-pr-comment.yml)）を同梱しています。
@@ -36,10 +38,12 @@
 ```bash
 pip install -r backend/requirements.txt
 pip install --no-deps --no-build-isolation -e backend
-orbi-arch scan . --open
+orbi-arch scan . --install-packs --open
 ```
 
-ビルド済みリリースアーカイブ（`orbi-arch-local-v0.2.1.zip`）、GitHub からの直接インストール、開発環境のセットアップ（`start-orbi.ps1` / `127.0.0.1:5173`）については、[docs/getting-started.md](../getting-started.md) を参照してください。
+> **注記：** `--open` にはビルド済みリリースアーカイブ（`orbi-arch-local-v0.3.0.zip`）またはビルド済みの `frontend/dist`（`cd frontend && npm ci && npm run build`）が必要です。CLI のみの GitHub `pip install` ではターミナルで `scan`/`check`/`diff` を実行します。
+
+ビルド済みリリースアーカイブ（`orbi-arch-local-v0.3.0.zip`）、GitHub からの直接インストール、開発環境のセットアップ（`start-orbi.ps1` / `127.0.0.1:5173`）については、[docs/getting-started.md](../getting-started.md) を参照してください。
 
 ---
 
@@ -48,14 +52,14 @@ orbi-arch scan . --open
 すべての CLI コマンドは Python 標準ライブラリのみで動作し、**検証済み**の AST エッジのみを厳密に評価します（AI による推論エッジと `c_tests` は無視されます）。パスのみを渡した場合（`orbi-arch <path>`）はデフォルトで `scan` が実行されます。
 
 ```bash
-# リポジトリをスキャンし、循環依存とホットスポットを表示してビルド済み UI を開く
-orbi-arch scan . --open
+# リポジトリをスキャンし、不足パックをインストールして循環依存とホットスポットを表示し、ビルド済み UI を開く
+orbi-arch scan . --install-packs --open
 
 # リポジトリ直下の .orbiarch.toml ルールを検証（終了コード：0 合格、1 違反、2 エラー）
-orbi-arch check .
+orbi-arch check . --install-packs
 
-# 一時 worktree で 2 つの Git ref を比較し、PR コメント用 Markdown を出力
-orbi-arch diff HEAD~1 HEAD --format markdown
+# 一時 worktree で前回のコミットを比較し、PR コメント用 Markdown を出力
+orbi-arch diff HEAD~1 HEAD --install-packs --format markdown
 ```
 
 リポジトリルートに `.orbiarch.toml` を配置すると、ローカルおよび CI でアーキテクチャ境界を強制できます。
@@ -84,7 +88,7 @@ reason = "UI layer must not depend directly on DB layer"
 | [Getting Started](../getting-started.md) | インストール方法、リリース zip、開発サーバー、Web UI 解説、ショートカット、オプションの AI 設定 |
 | [CLI & CI](../cli-and-ci.md) | `orbi-arch` の全フラグ、終了コード（`0`/`1`/`2`）、`--open`/`--port`、Git worktree 差分、PR コメントボット |
 | [Rules & Metrics](../rules-and-metrics.md) | `.orbiarch.toml` スキーマとレシピ、Tarjan SCC、`Ca`/`Ce`/`I`、影響範囲、最短経路 |
-| [Architecture & Security](../architecture-and-security.md) | システム図、10 言語パックの対応表、HLD/LLD ロールアップ、セキュリティ境界、プロジェクト構成、バンドル予算（`93.10 KiB` / `105 KiB`） |
+| [Architecture & Security](../architecture-and-security.md) | システム図、10 言語パックの対応表、クロスレイヤー API ルート連携、HLD/LLD ロールアップ、セキュリティ境界、バンドル予算（`93.35 KiB` / `105 KiB`） |
 | [PR Comment Workflow](../ci-pr-comment.yml) | コピーして使える GitHub Actions テンプレート（`orbi-arch check` + `diff --format markdown`） |
 
 ---
@@ -111,10 +115,10 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-メインエントリーチャンク（`frontend/dist/assets/index-*.js`）の上限は **105 KiB（gzip 圧縮後）** です（現在は **93.10 KiB**）。内訳は [docs/architecture-and-security.md](../architecture-and-security.md) を参照してください。
+メインエントリーチャンク（`frontend/dist/assets/index-*.js`）の上限は **105 KiB（gzip 圧縮後）** です（現在は **93.35 KiB**）。内訳は [docs/architecture-and-security.md](../architecture-and-security.md) を参照してください。
 
 ---
 
 ## ライセンス
 
-MIT ライセンスの下で提供されています。
+[MIT ライセンス](../../LICENSE)の下で提供されています。

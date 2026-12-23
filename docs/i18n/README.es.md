@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.2.1)
+# ORBI-ARCH (v0.3.0)
 
-> Mapeador determinista de arquitectura HLD/LLD local-first y de 0 tokens, analizador CLI, validador de reglas `.orbiarch.toml` y herramienta de diff entre commits de Git para repositorios locales y URLs de GitHub.
+> Mira qué cambió desde tu último commit: mapeador determinista de arquitectura HLD/LLD local-first y de 0 tokens, vinculador de rutas API entre capas, validador de reglas `.orbiarch.toml` y herramienta de diff entre commits de Git para repositorios locales y URLs de GitHub.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.2.1-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -20,7 +20,9 @@
 
 ## Por qué ORBI-ARCH
 
+- **Mira qué cambió desde tu último commit**: ejecuta `orbi-arch diff HEAD~1 HEAD` en la terminal o haz clic en **Diff Last Commit** en el encabezado de la sesión para superponer las aristas añadidas y eliminadas directamente sobre el lienzo.
 - **Grafo AST sin conexión de 0 tokens con Tree-sitter** en 10 paquetes de lenguaje bajo demanda (Python, TypeScript/JS incl. Vue & Svelte SFC, C/C++, Java, Go, Rust, C#, Kotlin, PHP, Dart) con evidencia verificada `file:line` y un contenedor `Tests` aislado.
+- **Vinculación de rutas API frontend <-> backend entre capas de 0 tokens**: empareja de forma determinista las llamadas `/api/...` del frontend con los manejadores de rutas de FastAPI, Express/Fastify/Hono/Koa y Go como aristas verificadas que se consolidan de LLD a HLD.
 - **Lienzo interactivo HLD -> LLD** con el panel lateral de carga diferida **Analysis / Rules / Diff** (ciclos de Tarjan, puntos críticos `Ca`/`Ce`/`I`, ruta más corta / Shortest Path, incumplimientos de `.orbiarch.toml` y superposiciones de diff en worktrees de Git).
 - **Inspector y exportación para agentes de código**: **Highlight Blast Radius** (impacto transitivo aguas abajo) y **Copy Refactor Context** (Markdown compacto y verificado a 1 salto + evidencia `file:line`), además de exportación a **Mermaid**, **SVG**, **2x PNG** y **JSON**.
 - **CLI `orbi-arch` basada solo en la biblioteca estándar de Python** (`scan`, `check`, `diff`) y bot listo para usar que comenta PRs en GitHub Actions ([docs/ci-pr-comment.yml](../ci-pr-comment.yml)).
@@ -36,10 +38,12 @@ Requisitos previos: Python **3.11+** (Git para `orbi-arch diff` y clonaciones de
 ```bash
 pip install -r backend/requirements.txt
 pip install --no-deps --no-build-isolation -e backend
-orbi-arch scan . --open
+orbi-arch scan . --install-packs --open
 ```
 
-Para el paquete de lanzamiento precompilado (`orbi-arch-local-v0.2.1.zip`), la instalación directa desde GitHub y la configuración de desarrollo (`start-orbi.ps1` / `127.0.0.1:5173`), consulta [docs/getting-started.md](../getting-started.md).
+> **Nota:** `--open` requiere el archivo de lanzamiento precompilado (`orbi-arch-local-v0.3.0.zip`) o un `frontend/dist` compilado (`cd frontend && npm ci && npm run build`); una instalación solo de CLI desde GitHub con `pip install` ejecuta `scan`/`check`/`diff` en la terminal.
+
+Para el paquete de lanzamiento precompilado (`orbi-arch-local-v0.3.0.zip`), la instalación directa desde GitHub y la configuración de desarrollo (`start-orbi.ps1` / `127.0.0.1:5173`), consulta [docs/getting-started.md](../getting-started.md).
 
 ---
 
@@ -48,14 +52,14 @@ Para el paquete de lanzamiento precompilado (`orbi-arch-local-v0.2.1.zip`), la i
 Todos los comandos de la CLI usan exclusivamente la biblioteca estándar de Python y evalúan únicamente aristas AST **verificadas** (ignorando las aristas inferidas por IA y `c_tests`). Si pasas una ruta sin subcomando (`orbi-arch <path>`), se ejecuta `scan` por defecto.
 
 ```bash
-# Escanea un repositorio, muestra ciclos y puntos críticos, y abre la UI compilada
-orbi-arch scan . --open
+# Escanea un repositorio, instala los paquetes faltantes, muestra ciclos y puntos críticos, y abre la UI compilada
+orbi-arch scan . --install-packs --open
 
 # Valida las reglas .orbiarch.toml en la raíz del repo (salida 0 ok, 1 violación, 2 error)
-orbi-arch check .
+orbi-arch check . --install-packs
 
-# Compara dos referencias Git en worktrees temporales y genera Markdown para comentarios de PR
-orbi-arch diff HEAD~1 HEAD --format markdown
+# Compara tu último commit en worktrees temporales y genera Markdown para comentarios de PR
+orbi-arch diff HEAD~1 HEAD --install-packs --format markdown
 ```
 
 Crea un archivo `.orbiarch.toml` en la raíz del repositorio para exigir límites arquitectónicos tanto en local como en CI:
@@ -84,7 +88,7 @@ Consulta [docs/cli-and-ci.md](../cli-and-ci.md) para ver todas las opciones, có
 | [Primeros pasos](../getting-started.md) | Opciones de instalación, zip de lanzamiento, servidores de desarrollo, recorrido por la UI web, atajos y configuración opcional de IA |
 | [CLI y CI](../cli-and-ci.md) | Opciones completas de `orbi-arch`, códigos de salida (`0`/`1`/`2`), `--open`/`--port`, diff con worktrees de Git y bot de comentarios de PR |
 | [Reglas y métricas](../rules-and-metrics.md) | Esquema y recetas de `.orbiarch.toml`, Tarjan SCC, `Ca`/`Ce`/`I`, radio de impacto y ruta más corta |
-| [Arquitectura y seguridad](../architecture-and-security.md) | Diagrama del sistema, matriz de 10 paquetes de lenguaje, consolidación HLD/LLD, límites de seguridad, estructura del proyecto y presupuesto del bundle (`93.10 KiB` / `105 KiB`) |
+| [Arquitectura y seguridad](../architecture-and-security.md) | Diagrama del sistema, matriz de 10 paquetes de lenguaje, vinculación de rutas API entre capas, consolidación HLD/LLD, límites de seguridad y presupuesto del bundle (`93.35 KiB` / `105 KiB`) |
 | [Flujo de comentarios de PR](../ci-pr-comment.yml) | Plantilla lista para copiar y pegar de GitHub Actions (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -111,10 +115,10 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-El fragmento de entrada principal (`frontend/dist/assets/index-*.js`) tiene un límite de **105 KiB comprimido con gzip** (actualmente **93.10 KiB**); consulta [docs/architecture-and-security.md](../architecture-and-security.md) para ver el desglose completo.
+El fragmento de entrada principal (`frontend/dist/assets/index-*.js`) tiene un límite de **105 KiB comprimido con gzip** (actualmente **93.35 KiB**); consulta [docs/architecture-and-security.md](../architecture-and-security.md) para ver el desglose completo.
 
 ---
 
 ## Licencia
 
-Licenciado bajo la licencia MIT.
+Licenciado bajo la [licencia MIT](../../LICENSE).

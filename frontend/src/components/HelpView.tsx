@@ -46,7 +46,7 @@ export function HelpView({ onNewSession, onOpenSettings, onOpenLanguages }: Help
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-2xl font-semibold tracking-tight text-fg">Help &amp; Reference</h1>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-elevated text-muted border border-line">
-                v0.2.1
+                v0.3.0
               </span>
             </div>
             <p className="text-xs sm:text-sm text-muted mt-1">
@@ -111,14 +111,17 @@ export function HelpView({ onNewSession, onOpenSettings, onOpenLanguages }: Help
                 </p>
               </div>
             </div>
+            <p className="text-xs text-muted leading-relaxed pt-3 border-t border-line">
+              <strong className="text-fg">New in v0.3.0:</strong> Deterministic <strong className="text-fg">Frontend &harr; Backend API route linking</strong> maps <code className="font-mono text-fg">/api/...</code> calls to backend route handlers as verified edges at 0 tokens, and the 1-click <strong className="text-fg">Diff Last Commit</strong> header button compares <code className="font-mono text-fg">HEAD~1</code> to <code className="font-mono text-fg">HEAD</code> on local Git repositories.
+            </p>
           </div>
         </section>
 
-        {/* Analysis, Rules & Diff Drawer (v0.2.1) */}
+        {/* Analysis, Rules & Diff Drawer (v0.3.0) */}
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Analysis, Rules &amp; Diff Drawer</h2>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-accent border border-line">v0.2.1</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-accent border border-line">v0.3.0</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="bg-surface border border-line rounded-xl p-4 space-y-2">

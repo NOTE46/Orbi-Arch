@@ -111,11 +111,45 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
+    analysis = compute_analysis(session, args.scope)
+    meta = session.session
+    if not args.json:
+        color = _color_enabled(args.no_color)
+        dirty_tag = " (dirty)" if meta.dirty else ""
+        cycles = analysis.get("cycles", [])
+        hotspots = analysis.get("hotspots", [])
+        print(_paint(f"ORBI-ARCH Scan: {meta.name}", "1;36", color))
+        print(f"  Commit:         {meta.commit_sha}{dirty_tag}")
+        print(f"  Scope:          {args.scope}")
+        print(f"  Files scanned:  {meta.stats.files_scanned}")
+        print(f"  Verified edges: {meta.stats.verified_edges}")
+        cyc_color = "31" if cycles else "32"
+        print(f"  Cycles:         {_paint(str(len(cycles)), cyc_color, color)}")
+        for cyc in cycles[:5]:
+            print(f"    - ({len(cyc)} nodes) {' <-> '.join(cyc)}")
+        if hotspots:
+            print("  Top hotspots:")
+            for item in hotspots[:5]:
+                print(
+                    f"    - {item['label']} ({item['id']}): "
+                    f"Ca={item['ca']} Ce={item['ce']} I={item['instability']:.2f} blast={item['blast_radius']}"
+                )
+
     if args.open:
+        from orbi.server import create_app, get_frontend_index_file
+
+        if get_frontend_index_file() is None:
+            print(
+                "Error: frontend/dist/index.html is missing and is not included in a CLI-only GitHub "
+                "pip install. Download orbi-arch-local-v0.3.0.zip or run: "
+                "cd frontend && npm ci && npm run build",
+                file=sys.stderr,
+            )
+            return 2
+
         import uvicorn
 
         from orbi.db import OrbiDB
-        from orbi.server import create_app
 
         OrbiDB().upsert_session(session)
         url = f"http://127.0.0.1:{args.port}/?session={session.session.id}"
@@ -129,8 +163,6 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             timer.cancel()
         return 0
 
-    analysis = compute_analysis(session, args.scope)
-    meta = session.session
     if args.json:
         payload: dict[str, Any] = {
             **analysis,
@@ -147,28 +179,6 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             },
         }
         print(json.dumps(payload, indent=2))
-        return 0
-
-    color = _color_enabled(args.no_color)
-    dirty_tag = " (dirty)" if meta.dirty else ""
-    cycles = analysis.get("cycles", [])
-    hotspots = analysis.get("hotspots", [])
-    print(_paint(f"ORBI-ARCH Scan: {meta.name}", "1;36", color))
-    print(f"  Commit:         {meta.commit_sha}{dirty_tag}")
-    print(f"  Scope:          {args.scope}")
-    print(f"  Files scanned:  {meta.stats.files_scanned}")
-    print(f"  Verified edges: {meta.stats.verified_edges}")
-    cyc_color = "31" if cycles else "32"
-    print(f"  Cycles:         {_paint(str(len(cycles)), cyc_color, color)}")
-    for cyc in cycles[:5]:
-        print(f"    - ({len(cyc)} nodes) {' <-> '.join(cyc)}")
-    if hotspots:
-        print("  Top hotspots:")
-        for item in hotspots[:5]:
-            print(
-                f"    - {item['label']} ({item['id']}): "
-                f"Ca={item['ca']} Ce={item['ce']} I={item['instability']:.2f} blast={item['blast_radius']}"
-            )
     return 0
 
 

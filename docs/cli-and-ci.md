@@ -13,10 +13,10 @@ pip install -r backend/requirements.txt
 pip install --no-deps --no-build-isolation -e backend
 ```
 
-Or install directly from the `v0.2.1` release tag:
+Or install directly from the `v0.3.0` release tag:
 
 ```bash
-pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.1#subdirectory=backend"
+pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.3.0#subdirectory=backend"
 ```
 
 ## Subcommands & Shorthand
@@ -31,7 +31,7 @@ orbi-arch scan .
 
 | Subcommand | Purpose | Exit Codes |
 | --- | --- | --- |
-| `scan <path>` | Compute verified architecture metrics or launch the local UI (`--open`). | `0` success, `2` invalid path/port or scan error |
+| `scan <path>` | Compute verified architecture metrics or launch the local UI (`--open`). | `0` success, `2` invalid path/port, missing `frontend/dist/index.html` with `--open`, or scan error |
 | `check <path>` | Evaluate `.orbiarch.toml` (or `--config`) architectural rules. | `0` pass or missing default config, `1` rule violation, `2` invalid/missing `--config`, missing required language packs, or scan error |
 | `diff <ref_a> [ref_b]` | Compare verified graphs between two git refs (`ref_b` defaults to `HEAD`). | `0` success, `2` invalid ref, git error, or scan error |
 
@@ -49,7 +49,7 @@ orbi-arch scan <path> [--scope hld|lld] [--json] [--open] [--port 8000] [--insta
 | --- | --- | --- |
 | `--scope` | `hld` | Graph scope to analyze (`hld` or `lld`). |
 | `--json` | off | Emit machine-readable JSON combining analysis output and session metadata. |
-| `--open` | off | Persist session to `~/.orbi/orbi.db`, bind `uvicorn` to `127.0.0.1:<port>`, and open `http://127.0.0.1:<port>/?session=<session_id>`. |
+| `--open` | off | Persist session to `~/.orbi/orbi.db`, bind `uvicorn` to `127.0.0.1:<port>`, and open `http://127.0.0.1:<port>/?session=<session_id>`. Exits `2` with an error on `stderr` (no DB write or browser launch) if `frontend/dist/index.html` is absent (e.g., CLI-only GitHub `pip install`). |
 | `--port` | `8000` | Port for `--open` (must be `1`-`65535`). |
 | `--install-packs` | off | Download any missing Tree-sitter language packs detected for the repo and re-scan once (progress and warnings print to `stderr`). |
 | `--no-color` | off | Disable ANSI color escape codes. |
@@ -149,7 +149,7 @@ Key workflow design choices in [ci-pr-comment.yml](ci-pr-comment.yml):
 
 - **Triggers & permissions:** `pull_request` (`opened`, `synchronize`, `reopened`) with `contents: read` and `pull-requests: write`, plus concurrency cancellation per PR.
 - **Full history checkout:** `actions/checkout@v6` with `fetch-depth: 0` so `BASE_SHA` and `HEAD_SHA` resolve cleanly in detached worktrees.
-- **Pinned CLI install:** `actions/setup-python@v6` (`python-version: "3.13"`) followed by `pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.1#subdirectory=backend"`.
+- **Pinned CLI install:** `actions/setup-python@v6` (`python-version: "3.13"`) followed by `pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.3.0#subdirectory=backend"`.
 - **Non-blocking capture before comment:** Runs `orbi-arch check . --install-packs --no-color` and `orbi-arch diff "$BASE_SHA" "$HEAD_SHA" --install-packs --format markdown --no-color` with `set +e`, saving `check_exit` and `diff_exit` to `GITHUB_OUTPUT`.
 - **Sticky PR comment:** Uses `actions/github-script@v8` with marker `<!-- orbi-arch-report -->` to update one comment per PR instead of posting duplicates. Truncates check output to 15,000 chars and diff Markdown to 45,000 chars.
 - **Fork safety:** Skips posting comments on fork PRs (`github.event.pull_request.head.repo.full_name == github.repository`).

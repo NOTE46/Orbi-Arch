@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import posixpath
 import re
+import sys
 import uuid
 from pathlib import Path
 from typing import Any
@@ -100,6 +101,8 @@ def resolve_import_target(
                             return c + s
             return None
 
+        if mod.startswith("node:"):
+            return None
         if imp.is_relative or mod.startswith(("./", "../")):
             return _ts([posixpath.join(src_dir, mod)])
         if mod.startswith(("@/", "~/")):
@@ -107,6 +110,8 @@ def resolve_import_target(
             parts = [p for p in src_dir.split("/") if p]
             ancestors = ["/".join(parts[:i]) for i in range(len(parts), 0, -1) if parts[i - 1] == "src"]
             return _ts([posixpath.join(b, rel_mod) if b else rel_mod for b in ancestors + ["src", "frontend/src", "web/src", "client/src", "app", ""]])
+        if mod.startswith("@") or "/" not in mod:
+            return None
         parts = [p for p in src_dir.split("/") if p]
         return _ts([mod] + [posixpath.join("/".join(parts[:i]), mod) for i in range(len(parts), 0, -1)])
 
@@ -139,8 +144,15 @@ def resolve_import_target(
             if rem and "/" in cand:
                 return _py_exact(posixpath.dirname(cand))
             return None
+        top_pkg = mod.split(".", 1)[0]
+        if top_pkg in sys.stdlib_module_names:
+            return None
         parts = [p for p in src_dir.split("/") if p]
-        search_dirs = ["/".join(parts[:i]) for i in range(len(parts), 0, -1)] + ["", "src", "app", "lib", "backend", "backend/src"]
+        ancestor_dirs = [
+            d for i in range(len(parts), 0, -1)
+            if f"{(d := '/'.join(parts[:i]))}/__init__.py" not in known_files
+        ]
+        search_dirs = ancestor_dirs + ["", "src", "app", "lib", "backend", "backend/src"]
         rel = mod.replace(".", "/")
         for d in search_dirs:
             if hit := _py_exact(posixpath.join(d, rel) if d else rel):
@@ -415,13 +427,41 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
                 if not target or target == f.rel_path or is_test_file(target):
                     continue
                 pair_k = f"{f.rel_path}->{target}"
-                p = lld_map.setdefault(pair_k, {"source": f.rel_path, "target": target, "evidence": [], "lines": set()})
+                p = lld_map.setdefault(
+                    pair_k,
+                    {"source": f.rel_path, "target": target, "label": "imports", "evidence": [], "lines": set()},
+                )
                 if imp.line not in p["lines"]:
                     p["lines"].add(imp.line)
                     p["evidence"].append(EdgeEvidence(file=f.rel_path, line=imp.line))
 
+    route_index: dict[str, list[tuple[str, str]]] = {}
+    for f in scan.files:
+        if is_test_file(f.rel_path):
+            continue
+        for ep in f.api_routes:
+            route_index.setdefault(ep.path, []).append((f.rel_path, ep.method))
+
+    for f in scan.files:
+        if is_test_file(f.rel_path):
+            continue
+        for call in f.api_calls:
+            for target, route_method in route_index.get(call.path, []):
+                if target == f.rel_path or is_test_file(target):
+                    continue
+                if call.method and route_method and call.method != route_method:
+                    continue
+                pair_k = f"{f.rel_path}->{target}"
+                p = lld_map.setdefault(
+                    pair_k,
+                    {"source": f.rel_path, "target": target, "label": f"HTTP {call.path}", "evidence": [], "lines": set()},
+                )
+                if call.line not in p["lines"]:
+                    p["lines"].add(call.line)
+                    p["evidence"].append(EdgeEvidence(file=f.rel_path, line=call.line))
+
     lld_edges = [
-        VerifiedEdge(id=f"lld:{e['source']}->{e['target']}", scope="lld", source=e["source"], target=e["target"], label="imports", provenance="verified", evidence=e["evidence"])
+        VerifiedEdge(id=f"lld:{e['source']}->{e['target']}", scope="lld", source=e["source"], target=e["target"], label=e["label"], provenance="verified", evidence=e["evidence"])
         for _, e in sorted(lld_map.items())
     ]
     hld_edges = rollup_verified_hld_edges(nodes, lld_edges)

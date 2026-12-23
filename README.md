@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.2.1)
+# ORBI-ARCH (v0.3.0)
 
-> Local-first, 0-token deterministic HLD/LLD architecture mapper, CLI analyzer, `.orbiarch.toml` rules enforcer, and Git commit diff tool for local repositories and GitHub URLs.
+> See what changed since your last commit: local-first, 0-token deterministic HLD/LLD architecture mapper, cross-layer API route linker, `.orbiarch.toml` rules enforcer, and Git commit diff tool for local repositories and GitHub URLs.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.2.1-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -20,7 +20,9 @@
 
 ## Why ORBI-ARCH
 
+- **See what changed since your last commit**: run `orbi-arch diff HEAD~1 HEAD` in the terminal or click **Diff Last Commit** in the session header to overlay added/removed edges directly on the canvas.
 - **0-token offline Tree-sitter AST graph** across 10 on-demand language packs (Python, TypeScript/JS incl. Vue & Svelte SFC, C/C++, Java, Go, Rust, C#, Kotlin, PHP, Dart) with verified `file:line` evidence and an isolated `Tests` container.
+- **0-token cross-layer Frontend <-> Backend API route linking**: deterministically matches frontend `/api/...` calls to FastAPI, Express/Fastify/Hono/Koa, and Go route handlers as verified edges rolling up from LLD to HLD.
 - **Interactive HLD -> LLD canvas** with the lazy-loaded **Analysis / Rules / Diff** drawer (Tarjan cycles, `Ca`/`Ce`/`I` hotspots, Shortest Path, `.orbiarch.toml` violations, and Git worktree diff overlays).
 - **Inspector & Coding-Agent Export**: **Highlight Blast Radius** (transitive downstream impact) and **Copy Refactor Context** (compact 1-hop verified Markdown + `file:line` evidence), plus **Mermaid**, **SVG**, **2x PNG**, and **JSON** export.
 - **Stdlib-only `orbi-arch` CLI** (`scan`, `check`, `diff`) and drop-in GitHub Actions PR comment bot ([docs/ci-pr-comment.yml](docs/ci-pr-comment.yml)).
@@ -36,10 +38,12 @@ Prerequisites: Python **3.11+** (Git for `orbi-arch diff` and GitHub clones; Nod
 ```bash
 pip install -r backend/requirements.txt
 pip install --no-deps --no-build-isolation -e backend
-orbi-arch scan . --open
+orbi-arch scan . --install-packs --open
 ```
 
-For the pre-built release archive (`orbi-arch-local-v0.2.1.zip`), direct GitHub install, and dev setup (`start-orbi.ps1` / `127.0.0.1:5173`), see [docs/getting-started.md](docs/getting-started.md).
+> **Note:** `--open` requires the pre-built release archive (`orbi-arch-local-v0.3.0.zip`) or a built `frontend/dist` (`cd frontend && npm ci && npm run build`); a CLI-only GitHub `pip install` runs `scan`/`check`/`diff` in the terminal.
+
+For the pre-built release archive (`orbi-arch-local-v0.3.0.zip`), direct GitHub install, and dev setup (`start-orbi.ps1` / `127.0.0.1:5173`), see [docs/getting-started.md](docs/getting-started.md).
 
 ---
 
@@ -48,14 +52,14 @@ For the pre-built release archive (`orbi-arch-local-v0.2.1.zip`), direct GitHub 
 All CLI commands use Python stdlib only and evaluate strictly **verified** AST edges (ignoring inferred AI edges and `c_tests`). Passing a bare path (`orbi-arch <path>`) defaults to `scan`.
 
 ```bash
-# Scan a repository, print cycles & hotspots, and open the built UI
-orbi-arch scan . --open
+# Scan a repository, install missing packs, print cycles & hotspots, and open the built UI
+orbi-arch scan . --install-packs --open
 
 # Check repo-root .orbiarch.toml rules (exit 0 pass, 1 violation, 2 error)
-orbi-arch check .
+orbi-arch check . --install-packs
 
-# Diff two Git refs in temporary worktrees and emit PR comment Markdown
-orbi-arch diff HEAD~1 HEAD --format markdown
+# Diff your last commit in temporary worktrees and emit PR comment Markdown
+orbi-arch diff HEAD~1 HEAD --install-packs --format markdown
 ```
 
 Place a `.orbiarch.toml` file at the repository root to enforce architectural boundaries locally and in CI:
@@ -82,7 +86,7 @@ See [docs/cli-and-ci.md](docs/cli-and-ci.md) for all flags, exit codes, and the 
 | [Getting Started](docs/getting-started.md) | Install options, release zip, dev servers, Web UI walkthrough, shortcuts, optional AI config |
 | [CLI & CI](docs/cli-and-ci.md) | Full `orbi-arch` flags, exit codes (`0`/`1`/`2`), `--open`/`--port`, Git worktree diff, PR comment bot |
 | [Rules & Metrics](docs/rules-and-metrics.md) | `.orbiarch.toml` schema & recipes, Tarjan SCC, `Ca`/`Ce`/`I`, blast radius, shortest path |
-| [Architecture & Security](docs/architecture-and-security.md) | System diagram, 10-pack language matrix, HLD/LLD rollup, security boundaries, project layout, bundle budget (`93.10 KiB` / `105 KiB`) |
+| [Architecture & Security](docs/architecture-and-security.md) | System diagram, 10-pack language matrix, cross-layer API linking, HLD/LLD rollup, security boundaries, bundle budget (`93.35 KiB` / `105 KiB`) |
 | [PR Comment Workflow](docs/ci-pr-comment.yml) | Copy-paste GitHub Actions template (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -109,10 +113,10 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-Main entry chunk (`frontend/dist/assets/index-*.js`) is capped at **105 KiB gzipped** (currently **93.10 KiB**); see [docs/architecture-and-security.md](docs/architecture-and-security.md) for the full breakdown.
+Main entry chunk (`frontend/dist/assets/index-*.js`) is capped at **105 KiB gzipped** (currently **93.35 KiB**); see [docs/architecture-and-security.md](docs/architecture-and-security.md) for the full breakdown.
 
 ---
 
 ## License
 
-Licensed under the MIT License.
+Licensed under the [MIT License](LICENSE).

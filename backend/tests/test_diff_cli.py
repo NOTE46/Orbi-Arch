@@ -232,7 +232,7 @@ def test_validate_git_ref_rejects_unsafe_inputs(bad_ref: object) -> None:
         validate_git_ref(bad_ref)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("good_ref", ["HEAD", "HEAD~1", "main", "origin/main", "v0.2.1", "HEAD^2", "abc1234"])
+@pytest.mark.parametrize("good_ref", ["HEAD", "HEAD~1", "main", "origin/main", "v0.3.0", "HEAD^2", "abc1234"])
 def test_validate_git_ref_accepts_safe_refs(good_ref: str) -> None:
     assert validate_git_ref(good_ref) == good_ref
 

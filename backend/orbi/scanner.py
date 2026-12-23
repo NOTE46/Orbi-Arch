@@ -9,6 +9,7 @@ from pathlib import Path
 import tree_sitter_language_pack as tslp
 from tree_sitter import Parser
 
+from orbi.api_linker import extract_api_calls, extract_api_routes
 from orbi.extractors import extract_ast, extract_namespace, extract_sfc_scripts
 from orbi.lang_packs import DEFAULT_CACHE_DIR, EXT_TO_SPEC, SECONDARY_EXTENSIONS, is_grammar_installed
 from orbi.schema import RepoContext, ScannedFile, ScanResult
@@ -131,6 +132,8 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
                     symbols=symbols,
                     imports=imports,
                     namespace=namespace,
+                    api_routes=extract_api_routes(language, text),
+                    api_calls=extract_api_calls(language, text),
                 )
             )
 

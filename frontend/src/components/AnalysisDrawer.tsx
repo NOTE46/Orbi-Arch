@@ -8,7 +8,7 @@ import type {
 } from '../types/analysis';
 import type { RenderSession } from '../types/schema';
 
-type DrawerTab = 'analysis' | 'rules' | 'diff';
+export type DrawerTab = 'analysis' | 'rules' | 'diff';
 
 const SAMPLE_ORBIARCH_TOML = `[rules]
 max_cycles = 0
@@ -32,6 +32,8 @@ export interface AnalysisDrawerProps {
   onSelectEntity?: (selection: { kind: 'container' | 'file'; id: string }, scope: AnalysisScope) => void;
   onCacheAnalysis?: (scope: AnalysisScope, data: AnalysisResponse) => void;
   onClose: () => void;
+  initialTab?: DrawerTab;
+  autoDiffTrigger?: number;
 }
 
 function getEntityLabel(session: RenderSession, id: string): string {
@@ -73,8 +75,10 @@ export function AnalysisDrawer({
   onSelectEntity,
   onCacheAnalysis,
   onClose,
+  initialTab,
+  autoDiffTrigger = 0,
 }: AnalysisDrawerProps) {
-  const [tab, setTab] = useState<DrawerTab>('analysis');
+  const [tab, setTab] = useState<DrawerTab>(initialTab ?? 'analysis');
   const [scope, setScope] = useState<AnalysisScope>(activeContainerId ? 'lld' : 'hld');
 
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
@@ -103,6 +107,7 @@ export function AnalysisDrawer({
   const pathReqRef = useRef(0);
   const rulesReqRef = useRef(0);
   const diffReqRef = useRef(0);
+  const lastAutoDiffRef = useRef(0);
 
   const sessionId = session.session.id;
   const canDiff = session.session.source_type === 'local' && !session.session.is_demo;
@@ -143,6 +148,10 @@ export function AnalysisDrawer({
     setDiffResult(null);
     setDiffError(null);
   }, [sessionId]);
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     if (!backendOnline || tab !== 'analysis') return;
@@ -223,10 +232,10 @@ export function AnalysisDrawer({
     }
   };
 
-  const handleCompareDiff = async () => {
+  const handleCompareDiff = async (overrideA?: string, overrideB?: string) => {
     if (!backendOnline || !canDiff) return;
-    const a = refA.trim();
-    const b = refB.trim();
+    const a = (overrideA ?? refA).trim();
+    const b = (overrideB ?? refB).trim();
     if (!a || !b) {
       setDiffError('Enter both base and target Git refs.');
       return;
@@ -247,6 +256,17 @@ export function AnalysisDrawer({
       if (diffReqRef.current === reqId) setDiffLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!autoDiffTrigger || autoDiffTrigger === lastAutoDiffRef.current) return;
+    if (!backendOnline || !canDiff) return;
+    lastAutoDiffRef.current = autoDiffTrigger;
+    setTab('diff');
+    setRefA('HEAD~1');
+    setRefB('HEAD');
+    void handleCompareDiff('HEAD~1', 'HEAD');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDiffTrigger, backendOnline, canDiff]);
 
   const handleToggleDiffOverlay = () => {
     if (!diffResult) return;

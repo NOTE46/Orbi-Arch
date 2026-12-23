@@ -44,6 +44,12 @@ from orbi.vault import KeyVault, OSKeyVault, is_local_base_url, mask_key_hint, v
 ALLOWED_ORIGIN = "http://127.0.0.1:5173"
 
 
+def get_frontend_index_file() -> Path | None:
+    """Return the built frontend index.html path when present, else None."""
+    index_file = Path(__file__).resolve().parents[2] / "frontend" / "dist" / "index.html"
+    return index_file if index_file.is_file() else None
+
+
 class RulesEvalRequest(BaseModel):
     scope: Literal["hld", "lld"] = "hld"
 
@@ -62,7 +68,7 @@ def create_app(
 ) -> FastAPI:
     database = db or OrbiDB()
     key_vault = vault or OSKeyVault()
-    app = FastAPI(title="ORBI Architecture Engine", version="0.2.1")
+    app = FastAPI(title="ORBI Architecture Engine", version="0.3.0")
 
     app.add_middleware(
         CORSMiddleware,
@@ -92,7 +98,7 @@ def create_app(
 
     @app.get("/api/health", response_model=HealthResponse)
     def get_health() -> HealthResponse:
-        return HealthResponse(status="ok", version="0.2.1", db_path=str(database.db_path), keyring_available=key_vault.is_available())
+        return HealthResponse(status="ok", version="0.3.0", db_path=str(database.db_path), keyring_available=key_vault.is_available())
 
     @app.get("/api/languages", response_model=list[LanguagePackStatus])
     def get_languages() -> list[LanguagePackStatus]:
@@ -363,10 +369,9 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {**result, "markdown": format_diff_markdown(result)}
 
-    dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-    index_file = dist_dir / "index.html"
-    if index_file.is_file():
-        assets_dir = dist_dir / "assets"
+    index_file = get_frontend_index_file()
+    if index_file is not None:
+        assets_dir = index_file.parent / "assets"
         if assets_dir.is_dir():
             app.mount("/assets", StaticFiles(directory=str(assets_dir), html=False), name="frontend-assets")
 

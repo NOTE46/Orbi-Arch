@@ -29,7 +29,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install orbi-arch CLI
-        run: pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.2.1#subdirectory=backend"
+        run: pip install "git+https://github.com/NOTE46/Orbi-Arch.git@v0.3.0#subdirectory=backend"
 
       - name: Run check & diff
         id: orbi

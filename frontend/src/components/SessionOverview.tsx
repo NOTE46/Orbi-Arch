@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowLeft, ArrowRight, Braces, Check, ChevronDown, ChevronRight, Copy, Download, FileCode2, Folder, Globe, Image, ListTree, Minimize2, PanelRightClose, PanelRightOpen, RefreshCw, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Braces, Check, ChevronDown, ChevronRight, Copy, Download, FileCode2, Folder, GitCompareArrows, Globe, Image, ListTree, Minimize2, PanelRightClose, PanelRightOpen, RefreshCw, X } from 'lucide-react';
 import { fetchAnalysis } from '../lib/api';
 import { DEMO_NOTICE } from '../lib/constants';
 import { getLldSlice } from '../lib/graph';
 import type { AnalysisResponse, AnalysisScope, DiffOverlay, RefactorTarget } from '../types/analysis';
 import type { SessionOverviewProps } from '../types/ui';
+import type { DrawerTab } from './AnalysisDrawer';
 import type { CanvasSelection } from './graph/types';
 import { InspectorPanel } from './graph/InspectorPanel';
 
@@ -21,6 +22,8 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
   const [copied, setCopied] = useState(false); const [mermaidCopied, setMermaidCopied] = useState(false);
   const [exportOpen, setExportOpen] = useState(false); const [inspectorOpen, setInspectorOpen] = useState(true);
   const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<DrawerTab>('analysis');
+  const [autoDiffTrigger, setAutoDiffTrigger] = useState(0);
   const [highlightedNodes, setHighlightedNodes] = useState<string[]>([]);
   const [highlightedEdges, setHighlightedEdges] = useState<string[]>([]);
   const [diffOverlay, setDiffOverlay] = useState<DiffOverlay | null>(null);
@@ -36,7 +39,7 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
   useEffect(() => {
     setActiveContainerId(null); setSelection({ kind: 'none' }); setShowTreePanel(false);
     setShowExternalNodes(true); setAsyncError(null); setCopied(false); setMermaidCopied(false); setExportOpen(false);
-    setAnalysisOpen(false); setHighlightedNodes([]); setHighlightedEdges([]); setDiffOverlay(null); setRefactorCopied(false);
+    setAnalysisOpen(false); setDrawerInitialTab('analysis'); setAutoDiffTrigger(0); setHighlightedNodes([]); setHighlightedEdges([]); setDiffOverlay(null); setRefactorCopied(false);
     analysisCacheRef.current = {};
     setIsFullscreen(false);
     if (copyTimeoutRef.current !== null) { window.clearTimeout(copyTimeoutRef.current); copyTimeoutRef.current = null; }
@@ -210,10 +213,20 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
   };
 
   const handleToggleAnalysis = () => {
-    setAnalysisOpen((open) => {
-      if (!open) setInspectorOpen(false);
-      return !open;
-    });
+    if (!analysisOpen) {
+      setInspectorOpen(false);
+      setDrawerInitialTab('analysis');
+      setAutoDiffTrigger(0);
+    }
+    setAnalysisOpen((open) => !open);
+  };
+
+  const handleDiffLastCommit = () => {
+    if (!backendOnline) return;
+    setInspectorOpen(false);
+    setDrawerInitialTab('diff');
+    setAnalysisOpen(true);
+    setAutoDiffTrigger((n) => n + 1);
   };
 
   const handleToggleInspector = () => {
@@ -342,6 +355,19 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
             </button>
           )}
 
+          {activeTab === 'canvas' && session.session.source_type === 'local' && !session.session.is_demo && (
+            <button
+              type="button"
+              onClick={handleDiffLastCommit}
+              disabled={!backendOnline}
+              title={backendOnline ? 'Compare HEAD~1 to HEAD' : 'Start the local backend (127.0.0.1:8000) to diff commits'}
+              className="border border-line bg-canvas hover:bg-elevated rounded-lg px-2.5 py-1.5 text-xs font-medium text-fg flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <GitCompareArrows className="w-3.5 h-3.5 text-accent" />
+              <span>Diff Last Commit</span>
+            </button>
+          )}
+
           {activeTab === 'canvas' && (
             <button type="button" onClick={handleToggleAnalysis} aria-pressed={analysisOpen}
               title={analysisOpen ? 'Hide graph analysis' : 'Open graph analysis, rules & diff'}
@@ -460,6 +486,7 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
                 onClearHighlights={handleClearHighlights} onCopyRefactorContext={(t, b) => void handleCopyRefactorContext(t, b)}
                 onSelectEntity={(sel, s) => { ensureScopeVisible(s, [sel.id]); setSelection(sel); }}
                 onCacheAnalysis={handleCacheAnalysis} onClose={() => setAnalysisOpen(false)}
+                initialTab={drawerInitialTab} autoDiffTrigger={autoDiffTrigger}
               />
             </Suspense>
           ) : !isFullscreen && inspectorOpen && (
