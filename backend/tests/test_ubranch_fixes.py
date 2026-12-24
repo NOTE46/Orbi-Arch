@@ -340,3 +340,86 @@ def test_deep_expressions_do_not_trigger_recursion_error(tmp_path: Path) -> None
     lld_pairs = {(e.source, e.target) for e in session.edges if e.scope == "lld"}
     assert ("deep.py", "helper.py") in lld_pairs
     assert ("deep.ts", "helper.ts") in lld_pairs
+
+
+def test_api_get_callback_is_client_while_api_router_is_route(tmp_path: Path) -> None:
+    """Item 11: api.get(..., cb) extracts as a client call; apiRouter.get(..., handler) stays a server route."""
+    (tmp_path / "frontend").mkdir()
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "routes").mkdir()
+
+    (tmp_path / "frontend" / "client.ts").write_text(
+        "export const load = () => api.get('/api/users', (res: any) => res);\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "backend" / "server.py").write_text(
+        "from fastapi import FastAPI\napp = FastAPI()\n@app.get('/api/users')\ndef list_users(): return []\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "routes" / "api.ts").write_text(
+        "const handler = (req: any, res: any) => res.json([]);\napiRouter.get('/api/users', handler);\n",
+        encoding="utf-8",
+    )
+
+    session, _, scan = scan_local_repo_detailed(str(tmp_path))
+    assert validate_session(session) == []
+    by_path = {f.rel_path: f for f in scan.files}
+
+    assert by_path["frontend/client.ts"].api_routes == []
+    assert [(c.path, c.method) for c in by_path["frontend/client.ts"].api_calls] == [("/api/users", "GET")]
+    assert [(r.path, r.method) for r in by_path["routes/api.ts"].api_routes] == [("/api/users", "GET")]
+    assert by_path["routes/api.ts"].api_calls == []
+
+    lld_pairs = {(e.source, e.target) for e in session.edges if e.scope == "lld"}
+    assert ("frontend/client.ts", "backend/server.py") in lld_pairs
+
+
+def test_jquery_get_is_client_call(tmp_path: Path) -> None:
+    """Item 12: jQuery $.get calls extract as GET client calls, never server routes."""
+    (tmp_path / "frontend").mkdir()
+    (tmp_path / "backend").mkdir()
+
+    (tmp_path / "frontend" / "jq.js").write_text(
+        "$.get('/api/users');\n$.get('/api/users', (d) => d);\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "backend" / "server.py").write_text(
+        "from fastapi import FastAPI\napp = FastAPI()\n@app.get('/api/users')\ndef list_users(): return []\n",
+        encoding="utf-8",
+    )
+
+    session, _, scan = scan_local_repo_detailed(str(tmp_path))
+    assert validate_session(session) == []
+    by_path = {f.rel_path: f for f in scan.files}
+
+    assert by_path["frontend/jq.js"].api_routes == []
+    assert [(c.path, c.method, c.line) for c in by_path["frontend/jq.js"].api_calls] == [
+        ("/api/users", "GET", 1),
+        ("/api/users", "GET", 2),
+    ]
+    lld_edges = {(e.source, e.target): sorted(ev.line for ev in e.evidence) for e in session.edges if e.scope == "lld"}
+    assert lld_edges[("frontend/jq.js", "backend/server.py")] == [1, 2]
+
+
+def test_use_swr_is_client_call(tmp_path: Path) -> None:
+    """Item 13: useSWR('/api/users', fetcher) extracts as a client call and links to backend."""
+    (tmp_path / "frontend").mkdir()
+    (tmp_path / "backend").mkdir()
+
+    (tmp_path / "frontend" / "users.tsx").write_text(
+        "const fetcher = (url: string) => url;\nexport const Users = () => useSWR('/api/users', fetcher);\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "backend" / "server.py").write_text(
+        "from fastapi import FastAPI\napp = FastAPI()\n@app.get('/api/users')\ndef list_users(): return []\n",
+        encoding="utf-8",
+    )
+
+    session, _, scan = scan_local_repo_detailed(str(tmp_path))
+    assert validate_session(session) == []
+    by_path = {f.rel_path: f for f in scan.files}
+
+    assert by_path["frontend/users.tsx"].api_routes == []
+    assert [(c.path, c.method) for c in by_path["frontend/users.tsx"].api_calls] == [("/api/users", "")]
+    lld_pairs = {(e.source, e.target) for e in session.edges if e.scope == "lld"}
+    assert ("frontend/users.tsx", "backend/server.py") in lld_pairs

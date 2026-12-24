@@ -18,7 +18,7 @@ _IDENT_TOKEN_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\b)|[0-9]+")
 _HTTP_VERBS = frozenset({"get", "post", "put", "patch", "delete", "head", "options"})
 _HTTP_CALLEE_TOKENS = frozenset({
     "fetch", "ofetch", "request", "api", "axios", "http", "https",
-    "xhr", "ajax", "eventsource", "ky", "got", "superagent",
+    "xhr", "ajax", "eventsource", "ky", "got", "superagent", "swr",
 })
 _HTTP_CLIENT_RECEIVER_TOKENS = _HTTP_CALLEE_TOKENS | frozenset({
     "client", "service", "sdk", "transport", "backend", "remote",
@@ -431,6 +431,8 @@ def _extract_js_ts_ast(root: Node) -> tuple[list[ApiEndpoint], list[ApiEndpoint]
                         prop_low in _JS_ROUTE_ATTRS
                         and len(args) >= 2
                         and not (obj_tokens & _JS_ROUTE_EXCLUDED_TOKENS)
+                        and obj_node.text != b"$"
+                        and not ("api" in obj_tokens and not (obj_tokens & _JS_SERVER_RECEIVER_TOKENS))
                     ):
                         raw_path = _unquote_js_str(args[0])
                         if raw_path and normalize_api_path(raw_path):
@@ -501,7 +503,7 @@ def _extract_js_ts_ast(root: Node) -> tuple[list[ApiEndpoint], list[ApiEndpoint]
                 callee_name = prop_node.text.decode("utf-8", errors="replace") if prop_node else ""
                 if callee_name and not (obj_tokens & _NON_HTTP_RECEIVER_TOKENS):
                     if callee_name.lower() in _HTTP_VERBS:
-                        is_http = bool(obj_tokens & _HTTP_CLIENT_RECEIVER_TOKENS)
+                        is_http = bool(obj_tokens & _HTTP_CLIENT_RECEIVER_TOKENS) or (obj_node is not None and obj_node.text == b"$")
                     else:
                         is_http = _is_http_direct_callee(callee_name)
             if is_http and args_node:
