@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import posixpath
+import re
 from pathlib import Path
 
 import tree_sitter_language_pack as tslp
 from tree_sitter import Parser
 
-from orbi.api_linker import extract_api_calls, extract_api_routes
+from orbi.api_linker import extract_api_endpoints_ast
 from orbi.extractors import extract_ast, extract_namespace, extract_sfc_scripts
 from orbi.lang_packs import DEFAULT_CACHE_DIR, EXT_TO_SPEC, SECONDARY_EXTENSIONS, is_grammar_installed
 from orbi.schema import RepoContext, ScannedFile, ScanResult
@@ -17,6 +20,46 @@ from orbi.security import MAX_SCAN_FILES, is_blocked_dir, is_safe_repo_file, to_
 
 EXT_MAP = {k: (v[1], v[2]) for k, v in EXT_TO_SPEC.items()}
 _PARSERS: dict[str, Parser] = {}
+_JSONC_COMMENT_RE = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/')
+_JSONC_TRAILING_COMMA_RE = re.compile(r'"(?:\\.|[^"\\])*"|,\s*(?=[}\]])')
+_PKG_DEP_KEYS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
+
+
+def _strip_jsonc(raw: str) -> str:
+    no_comments = _JSONC_COMMENT_RE.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", raw)
+    return _JSONC_TRAILING_COMMA_RE.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", no_comments)
+
+
+def _read_ts_base_url(root_path: Path, file_path: Path) -> tuple[str, str] | None:
+    try:
+        data = json.loads(_strip_jsonc(file_path.read_text(encoding="utf-8", errors="replace")))
+        opts = data.get("compilerOptions") if isinstance(data, dict) else None
+        base_url = opts.get("baseUrl") if isinstance(opts, dict) else None
+        if not isinstance(base_url, str) or not base_url.strip():
+            return None
+        cfg_dir = posixpath.dirname(to_repo_rel_posix(root_path, file_path))
+        joined = posixpath.join(cfg_dir, base_url.strip().replace("\\", "/"))
+        norm = posixpath.normpath(joined)
+        if norm.startswith("..") or posixpath.isabs(norm):
+            return None
+        return cfg_dir, "" if norm == "." else norm
+    except Exception:
+        return None
+
+
+def _read_package_json_deps(file_path: Path) -> set[str]:
+    try:
+        data = json.loads(file_path.read_text(encoding="utf-8", errors="replace"))
+        if not isinstance(data, dict):
+            return set()
+        deps: set[str] = set()
+        for key in _PKG_DEP_KEYS:
+            section = data.get(key)
+            if isinstance(section, dict):
+                deps.update(str(k) for k in section.keys())
+        return deps
+    except Exception:
+        return set()
 
 
 def clear_parser_cache(grammars: list[str] | None = None) -> None:
@@ -47,6 +90,9 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
     scanned_files: list[ScannedFile] = []
     secondary_candidates: list[tuple[Path, bytes, str]] = []
     missing_packs_set: set[str] = set()
+    python_package_dirs_set: set[str] = set()
+    ts_base_urls: dict[str, str] = {}
+    js_external_pkgs_set: set[str] = set()
     skipped_count = 0
     truncated = False
 
@@ -54,8 +100,28 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
         dirnames[:] = sorted(d for d in dirnames if not is_blocked_dir(d))
         filenames.sort()
 
+        if "__init__.py" in filenames:
+            init_path = Path(dirpath) / "__init__.py"
+            try:
+                resolved = init_path.resolve()
+                if not init_path.is_symlink() and resolved.is_relative_to(root_path) and resolved.is_file():
+                    pkg_dir = posixpath.dirname(to_repo_rel_posix(root_path, init_path))
+                    if pkg_dir:
+                        python_package_dirs_set.add(pkg_dir)
+            except Exception:
+                pass
+
         for filename in filenames:
             file_path = Path(dirpath) / filename
+            if filename in ("tsconfig.json", "jsconfig.json") and is_safe_repo_file(root_path, file_path):
+                parsed_base = _read_ts_base_url(root_path, file_path)
+                if parsed_base is not None:
+                    cfg_dir, base_dir = parsed_base
+                    if filename == "tsconfig.json" or cfg_dir not in ts_base_urls:
+                        ts_base_urls[cfg_dir] = base_dir
+            elif filename == "package.json" and is_safe_repo_file(root_path, file_path):
+                js_external_pkgs_set.update(_read_package_json_deps(file_path))
+
             ext = file_path.suffix.lower()
 
             if ext not in EXT_TO_SPEC:
@@ -85,7 +151,7 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
                 continue
 
             pack_id, language, grammar = EXT_TO_SPEC[ext]
-            symbols, imports, namespace = [], [], ""
+            symbols, imports, namespace, api_routes, api_calls = [], [], "", [], []
             if ext in (".vue", ".svelte"):
                 scripts = extract_sfc_scripts(text)
                 if not scripts:
@@ -99,11 +165,16 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
                                 blk_bytes = blk_code.encode("utf-8")
                                 tree = parser.parse(blk_bytes)
                                 blk_syms, blk_imps = extract_ast(blk_grammar, tree.root_node, blk_bytes)
+                                blk_routes, blk_calls = extract_api_endpoints_ast(language, tree.root_node, blk_bytes)
                                 for s in blk_syms:
                                     if len(symbols) < 15:
                                         symbols.append(s.model_copy(update={"line": s.line + line_offset}))
                                 for imp in blk_imps:
                                     imports.append(imp.model_copy(update={"line": imp.line + line_offset}))
+                                for ep in blk_routes:
+                                    api_routes.append(ep.model_copy(update={"line": ep.line + line_offset}))
+                                for ep in blk_calls:
+                                    api_calls.append(ep.model_copy(update={"line": ep.line + line_offset}))
                             except Exception:
                                 continue
                         else:
@@ -114,8 +185,9 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
                     tree = parser.parse(raw_bytes)
                     symbols, imports = extract_ast(grammar, tree.root_node, raw_bytes)
                     namespace = extract_namespace(grammar, tree.root_node)
+                    api_routes, api_calls = extract_api_endpoints_ast(language, tree.root_node, raw_bytes)
                 except Exception:
-                    symbols, imports, namespace = [], [], ""
+                    symbols, imports, namespace, api_routes, api_calls = [], [], "", [], []
             else:
                 missing_packs_set.add(pack_id)
 
@@ -132,8 +204,8 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
                     symbols=symbols,
                     imports=imports,
                     namespace=namespace,
-                    api_routes=extract_api_routes(language, text),
-                    api_calls=extract_api_calls(language, text),
+                    api_routes=api_routes,
+                    api_calls=api_calls,
                 )
             )
 
@@ -166,4 +238,7 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
         skipped_count=skipped_count,
         truncated=truncated,
         missing_packs=sorted(missing_packs_set),
+        python_package_dirs=sorted(python_package_dirs_set),
+        ts_base_urls=ts_base_urls,
+        js_external_pkgs=sorted(js_external_pkgs_set),
     )

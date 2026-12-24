@@ -38,6 +38,14 @@ CATEGORY_KEYWORDS = {
 
 _PUBSPEC_NAME_RE = re.compile(r"""^name:\s*['"]?([A-Za-z0-9_]+)['"]?\s*(?:#.*)?$""", re.MULTILINE)
 _KOTLIN_WILDCARD_CAP = 5
+_NODE_BUILTINS = frozenset({
+    "fs", "path", "http", "https", "url", "os", "crypto", "util", "stream",
+    "events", "buffer", "child_process", "net", "tls", "dns", "zlib", "assert",
+    "querystring", "readline", "process", "timers", "vm", "worker_threads",
+    "perf_hooks", "module", "test", "tty", "dgram", "cluster", "v8", "inspector",
+    "string_decoder", "punycode", "async_hooks", "diagnostics_channel",
+    "trace_events", "wasi",
+})
 
 
 def _read_dart_package_name(root_path: Path) -> str:
@@ -84,6 +92,9 @@ def resolve_import_target(
     *,
     dart_package_name: str = "",
     file_namespaces: dict[str, str] | None = None,
+    python_package_dirs: set[str] | None = None,
+    ts_base_urls: dict[str, str] | None = None,
+    js_external_pkgs: set[str] | None = None,
 ) -> str | None:
     src_dir, mod = posixpath.dirname(source_file), imp.module
     if not mod:
@@ -110,10 +121,25 @@ def resolve_import_target(
             parts = [p for p in src_dir.split("/") if p]
             ancestors = ["/".join(parts[:i]) for i in range(len(parts), 0, -1) if parts[i - 1] == "src"]
             return _ts([posixpath.join(b, rel_mod) if b else rel_mod for b in ancestors + ["src", "frontend/src", "web/src", "client/src", "app", ""]])
-        if mod.startswith("@") or "/" not in mod:
+        if mod.startswith("@"):
             return None
         parts = [p for p in src_dir.split("/") if p]
-        return _ts([mod] + [posixpath.join("/".join(parts[:i]), mod) for i in range(len(parts), 0, -1)])
+        base_url_dir: str | None = None
+        if ts_base_urls:
+            for cfg_dir in ["/".join(parts[:i]) for i in range(len(parts), 0, -1)] + [""]:
+                if cfg_dir in ts_base_urls:
+                    base_url_dir = ts_base_urls[cfg_dir]
+                    break
+        if "/" not in mod:
+            if mod in _NODE_BUILTINS or (js_external_pkgs and mod in js_external_pkgs):
+                return None
+            if base_url_dir is not None:
+                return _ts([posixpath.join(base_url_dir, mod) if base_url_dir else mod])
+            return None
+        cands = [mod] + [posixpath.join("/".join(parts[:i]), mod) for i in range(len(parts), 0, -1)]
+        if base_url_dir is not None:
+            cands.insert(0, posixpath.join(base_url_dir, mod) if base_url_dir else mod)
+        return _ts(cands)
 
     if language == "python":
         suffixes = ("", ".py", "/__init__.py")
@@ -145,13 +171,13 @@ def resolve_import_target(
                 return _py_exact(posixpath.dirname(cand))
             return None
         top_pkg = mod.split(".", 1)[0]
-        if top_pkg in sys.stdlib_module_names:
+        if "." not in mod and top_pkg in sys.stdlib_module_names:
             return None
         parts = [p for p in src_dir.split("/") if p]
-        ancestor_dirs = [
-            d for i in range(len(parts), 0, -1)
-            if f"{(d := '/'.join(parts[:i]))}/__init__.py" not in known_files
-        ]
+        pkg_dirs = {posixpath.dirname(p) for p in known_files if p.endswith("/__init__.py")}
+        if python_package_dirs:
+            pkg_dirs.update(python_package_dirs)
+        ancestor_dirs = [d for i in range(len(parts), 0, -1) if (d := "/".join(parts[:i])) not in pkg_dirs]
         search_dirs = ancestor_dirs + ["", "src", "app", "lib", "backend", "backend/src"]
         rel = mod.replace(".", "/")
         for d in search_dirs:
@@ -159,9 +185,10 @@ def resolve_import_target(
                 return hit
         if "/" in rel:
             parent_rel = posixpath.dirname(rel)
-            for d in search_dirs:
-                if hit := _py_exact(posixpath.join(d, parent_rel) if d else parent_rel):
-                    return hit
+            if "/" in parent_rel or parent_rel not in sys.stdlib_module_names:
+                for d in search_dirs:
+                    if hit := _py_exact(posixpath.join(d, parent_rel) if d else parent_rel):
+                        return hit
         return None
 
     if language in ("c", "cpp"):
@@ -405,6 +432,9 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
 
     dart_package_name = _read_dart_package_name(scan.repo.root_path) if any(f.language == "dart" for f in scan.files) else ""
     file_namespaces = {f.rel_path: f.namespace for f in scan.files if f.namespace}
+    python_package_dirs = set(scan.python_package_dirs)
+    ts_base_urls = scan.ts_base_urls
+    js_external_pkgs = set(scan.js_external_pkgs)
 
     lld_map: dict[str, dict[str, Any]] = {}
     for f in scan.files:
@@ -421,6 +451,9 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
                     known_files,
                     dart_package_name=dart_package_name,
                     file_namespaces=file_namespaces,
+                    python_package_dirs=python_package_dirs,
+                    ts_base_urls=ts_base_urls,
+                    js_external_pkgs=js_external_pkgs,
                 )
                 targets = [target] if target else []
             for target in targets:
@@ -429,7 +462,7 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
                 pair_k = f"{f.rel_path}->{target}"
                 p = lld_map.setdefault(
                     pair_k,
-                    {"source": f.rel_path, "target": target, "label": "imports", "evidence": [], "lines": set()},
+                    {"source": f.rel_path, "target": target, "label": "imports", "routes": [], "route_set": set(), "evidence": [], "lines": set()},
                 )
                 if imp.line not in p["lines"]:
                     p["lines"].add(imp.line)
@@ -454,16 +487,33 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
                 pair_k = f"{f.rel_path}->{target}"
                 p = lld_map.setdefault(
                     pair_k,
-                    {"source": f.rel_path, "target": target, "label": f"HTTP {call.path}", "evidence": [], "lines": set()},
+                    {"source": f.rel_path, "target": target, "label": "", "routes": [], "route_set": set(), "evidence": [], "lines": set()},
                 )
+                if call.path not in p["route_set"]:
+                    p["route_set"].add(call.path)
+                    p["routes"].append(call.path)
                 if call.line not in p["lines"]:
                     p["lines"].add(call.line)
                     p["evidence"].append(EdgeEvidence(file=f.rel_path, line=call.line))
 
-    lld_edges = [
-        VerifiedEdge(id=f"lld:{e['source']}->{e['target']}", scope="lld", source=e["source"], target=e["target"], label=e["label"], provenance="verified", evidence=e["evidence"])
-        for _, e in sorted(lld_map.items())
-    ]
+    lld_edges: list[VerifiedEdge] = []
+    for _, e in sorted(lld_map.items()):
+        if e["label"]:
+            label = e["label"]
+        else:
+            routes = e["routes"]
+            label = f"HTTP {routes[0]}" if len(routes) == 1 else f"HTTP ({len(routes)} routes)"
+        lld_edges.append(
+            VerifiedEdge(
+                id=f"lld:{e['source']}->{e['target']}",
+                scope="lld",
+                source=e["source"],
+                target=e["target"],
+                label=label,
+                provenance="verified",
+                evidence=sorted(e["evidence"], key=lambda ev: (ev.file, ev.line)),
+            )
+        )
     hld_edges = rollup_verified_hld_edges(nodes, lld_edges)
     all_edges: list[Any] = lld_edges + hld_edges
     meta = SessionMeta(

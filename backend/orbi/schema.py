@@ -157,6 +157,9 @@ class ScanResult(BaseModel):
     skipped_count: int = 0
     truncated: bool = False
     missing_packs: list[str] = Field(default_factory=list)
+    python_package_dirs: list[str] = Field(default_factory=list)
+    ts_base_urls: dict[str, str] = Field(default_factory=dict)
+    js_external_pkgs: list[str] = Field(default_factory=list)
 
 
 class StructuralIR(BaseModel):
