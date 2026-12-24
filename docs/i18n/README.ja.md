@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.3.0)
+# ORBI-ARCH (v0.3.5)
 
 > 前回のコミットからの変更を可視化：ローカルリポジトリおよび GitHub URL に対応した、ローカルファースト・0 トークン・決定論的な HLD/LLD アーキテクチャマッパー、クロスレイヤー API ルートリンカー、`.orbiarch.toml` ルールチェッカー、Git コミット差分ツール。
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.5-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -41,9 +41,9 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --install-packs --open
 ```
 
-> **注記：** `--open` にはビルド済みリリースアーカイブ（`orbi-arch-local-v0.3.0.zip`）またはビルド済みの `frontend/dist`（`cd frontend && npm ci && npm run build`）が必要です。CLI のみの GitHub `pip install` ではターミナルで `scan`/`check`/`diff` を実行します。
+> **注記：** `--open` にはビルド済みリリースアーカイブ（`orbi-arch-local-v0.3.5.zip`）またはビルド済みの `frontend/dist`（`cd frontend && npm ci && npm run build`）が必要です。CLI のみの GitHub `pip install` ではターミナルで `scan`/`check`/`diff` を実行します。
 
-ビルド済みリリースアーカイブ（`orbi-arch-local-v0.3.0.zip`）、GitHub からの直接インストール、開発環境のセットアップ（`start-orbi.ps1` / `127.0.0.1:5173`）については、[docs/getting-started.md](../getting-started.md) を参照してください。
+ビルド済みリリースアーカイブ（`orbi-arch-local-v0.3.5.zip`）、GitHub からの直接インストール、開発環境のセットアップ（`start-orbi.ps1` / `127.0.0.1:5173`）については、[docs/getting-started.md](../getting-started.md) を参照してください。
 
 ---
 
@@ -88,7 +88,7 @@ reason = "UI layer must not depend directly on DB layer"
 | [Getting Started](../getting-started.md) | インストール方法、リリース zip、開発サーバー、Web UI 解説、ショートカット、オプションの AI 設定 |
 | [CLI & CI](../cli-and-ci.md) | `orbi-arch` の全フラグ、終了コード（`0`/`1`/`2`）、`--open`/`--port`、Git worktree 差分、PR コメントボット |
 | [Rules & Metrics](../rules-and-metrics.md) | `.orbiarch.toml` スキーマとレシピ、Tarjan SCC、`Ca`/`Ce`/`I`、影響範囲、最短経路 |
-| [Architecture & Security](../architecture-and-security.md) | システム図、10 言語パックの対応表、クロスレイヤー API ルート連携、HLD/LLD ロールアップ、セキュリティ境界、バンドル予算（`93.35 KiB` / `105 KiB`） |
+| [Architecture & Security](../architecture-and-security.md) | システム図、10 言語パックの対応表、クロスレイヤー API ルート連携、HLD/LLD ロールアップ、セキュリティ境界、バンドル予算（`93.36 KiB` / `105 KiB`） |
 | [PR Comment Workflow](../ci-pr-comment.yml) | コピーして使える GitHub Actions テンプレート（`orbi-arch check` + `diff --format markdown`） |
 
 ---
@@ -115,7 +115,15 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-メインエントリーチャンク（`frontend/dist/assets/index-*.js`）の上限は **105 KiB（gzip 圧縮後）** です（現在は **93.35 KiB**）。内訳は [docs/architecture-and-security.md](../architecture-and-security.md) を参照してください。
+メインエントリーチャンク（`frontend/dist/assets/index-*.js`）の上限は **105 KiB（gzip 圧縮後）** です（現在は **93.36 KiB**）。内訳は [docs/architecture-and-security.md](../architecture-and-security.md) を参照してください。
+
+---
+
+## 既知の静的リンク制限
+
+- 別名付きの FastAPI ルーターインポート（例：`from api.users import router as users_router` を `include_router` に渡す場合）。
+- 汎用的なカスタム HTTP クライアント変数名（例：HTTP/API/client を示す語を含まない `instance.get('/api/...')`）。
+- 実行時に動的に組み立てられる URL（変数の連結、実行時設定ビルダー、間接ヘルパーチェーン）。
 
 ---
 

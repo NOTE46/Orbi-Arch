@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.3.0)
+# ORBI-ARCH (v0.3.5)
 
 > Sieh, was sich seit deinem letzten Commit geändert hat: deterministischer Local-first-HLD/LLD-Architektur-Mapper mit 0 Tokens, schichtübergreifender API-Routen-Linker, `.orbiarch.toml`-Regelprüfer und Git-Commit-Diff-Tool für lokale Repositories und GitHub-URLs.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.5-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -41,9 +41,9 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --install-packs --open
 ```
 
-> **Hinweis:** `--open` erfordert das vorgefertigte Release-Archiv (`orbi-arch-local-v0.3.0.zip`) oder ein gebautes `frontend/dist` (`cd frontend && npm ci && npm run build`); eine reine CLI-Installation von GitHub per `pip install` führt `scan`/`check`/`diff` im Terminal aus.
+> **Hinweis:** `--open` erfordert das vorgefertigte Release-Archiv (`orbi-arch-local-v0.3.5.zip`) oder ein gebautes `frontend/dist` (`cd frontend && npm ci && npm run build`); eine reine CLI-Installation von GitHub per `pip install` führt `scan`/`check`/`diff` im Terminal aus.
 
-Hinweise zum vorgefertigten Release-Archiv (`orbi-arch-local-v0.3.0.zip`), zur direkten GitHub-Installation und zum Dev-Setup (`start-orbi.ps1` / `127.0.0.1:5173`) stehen in [docs/getting-started.md](../getting-started.md).
+Hinweise zum vorgefertigten Release-Archiv (`orbi-arch-local-v0.3.5.zip`), zur direkten GitHub-Installation und zum Dev-Setup (`start-orbi.ps1` / `127.0.0.1:5173`) stehen in [docs/getting-started.md](../getting-started.md).
 
 ---
 
@@ -88,7 +88,7 @@ Siehe [docs/cli-and-ci.md](../cli-and-ci.md) für alle Flags, Exit-Codes und den
 | [Erste Schritte](../getting-started.md) | Installationsoptionen, Release-ZIP, Dev-Server, Web-UI-Rundgang, Tastenkürzel und optionale KI-Konfiguration |
 | [CLI & CI](../cli-and-ci.md) | Alle `orbi-arch`-Flags, Exit-Codes (`0`/`1`/`2`), `--open`/`--port`, Git-Worktree-Diff und PR-Kommentar-Bot |
 | [Regeln & Metriken](../rules-and-metrics.md) | `.orbiarch.toml`-Schema & Rezepte, Tarjan-SCC, `Ca`/`Ce`/`I`, Wirkungsradius und kürzester Pfad |
-| [Architektur & Sicherheit](../architecture-and-security.md) | Systemdiagramm, 10-Pakete-Sprachmatrix, schichtübergreifende API-Routen-Verknüpfung, HLD/LLD-Rollup, Sicherheitsgrenzen und Bundle-Budget (`93.35 KiB` / `105 KiB`) |
+| [Architektur & Sicherheit](../architecture-and-security.md) | Systemdiagramm, 10-Pakete-Sprachmatrix, schichtübergreifende API-Routen-Verknüpfung, HLD/LLD-Rollup, Sicherheitsgrenzen und Bundle-Budget (`93.36 KiB` / `105 KiB`) |
 | [PR-Kommentar-Workflow](../ci-pr-comment.yml) | Copy-Paste-Vorlage für GitHub Actions (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -115,7 +115,15 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-Der Haupteinstiegs-Chunk (`frontend/dist/assets/index-*.js`) ist auf **105 KiB gzip-komprimiert** begrenzt (derzeit **93.35 KiB**); die vollständige Aufschlüsselung steht in [docs/architecture-and-security.md](../architecture-and-security.md).
+Der Haupteinstiegs-Chunk (`frontend/dist/assets/index-*.js`) ist auf **105 KiB gzip-komprimiert** begrenzt (derzeit **93.36 KiB**); die vollständige Aufschlüsselung steht in [docs/architecture-and-security.md](../architecture-and-security.md).
+
+---
+
+## Bekannte Grenzen der statischen Verknüpfung
+
+- Per Alias importierte FastAPI-Router (z. B. `from api.users import router as users_router`, übergeben an `include_router`).
+- Generische Variablennamen für eigene HTTP-Clients (z. B. `instance.get('/api/...')` ohne HTTP/API/client-Namensbestandteil).
+- Dynamisch zur Laufzeit zusammengesetzte URLs (verkettete Variablen, Laufzeit-Konfigurationsbuilder oder indirekte Hilfsfunktionsketten).
 
 ---
 

@@ -127,7 +127,7 @@ def test_cli_scan_open_missing_frontend_dist_exits_2(
     assert rc == 2
     assert "ORBI-ARCH Scan:" in captured.out
     assert "frontend/dist" in captured.err
-    assert "orbi-arch-local-v0.3.0.zip" in captured.err
+    assert "orbi-arch-local-v0.3.5.zip" in captured.err
 
 
 def test_cross_layer_api_route_linking_synthetic(tmp_path: Path) -> None:

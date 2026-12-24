@@ -60,7 +60,7 @@ class ProviderKeyRequest(BaseModel):
 
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
-    version: str = "0.3.0"
+    version: str = "0.3.5"
     db_path: str
     keyring_available: bool
 
