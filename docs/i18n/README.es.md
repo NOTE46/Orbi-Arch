@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.3.0)
+# ORBI-ARCH (v0.3.5)
 
 > Mira qué cambió desde tu último commit: mapeador determinista de arquitectura HLD/LLD local-first y de 0 tokens, vinculador de rutas API entre capas, validador de reglas `.orbiarch.toml` y herramienta de diff entre commits de Git para repositorios locales y URLs de GitHub.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.5-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -41,9 +41,9 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --install-packs --open
 ```
 
-> **Nota:** `--open` requiere el archivo de lanzamiento precompilado (`orbi-arch-local-v0.3.0.zip`) o un `frontend/dist` compilado (`cd frontend && npm ci && npm run build`); una instalación solo de CLI desde GitHub con `pip install` ejecuta `scan`/`check`/`diff` en la terminal.
+> **Nota:** `--open` requiere el archivo de lanzamiento precompilado (`orbi-arch-local-v0.3.5.zip`) o un `frontend/dist` compilado (`cd frontend && npm ci && npm run build`); una instalación solo de CLI desde GitHub con `pip install` ejecuta `scan`/`check`/`diff` en la terminal.
 
-Para el paquete de lanzamiento precompilado (`orbi-arch-local-v0.3.0.zip`), la instalación directa desde GitHub y la configuración de desarrollo (`start-orbi.ps1` / `127.0.0.1:5173`), consulta [docs/getting-started.md](../getting-started.md).
+Para el paquete de lanzamiento precompilado (`orbi-arch-local-v0.3.5.zip`), la instalación directa desde GitHub y la configuración de desarrollo (`start-orbi.ps1` / `127.0.0.1:5173`), consulta [docs/getting-started.md](../getting-started.md).
 
 ---
 
@@ -88,7 +88,7 @@ Consulta [docs/cli-and-ci.md](../cli-and-ci.md) para ver todas las opciones, có
 | [Primeros pasos](../getting-started.md) | Opciones de instalación, zip de lanzamiento, servidores de desarrollo, recorrido por la UI web, atajos y configuración opcional de IA |
 | [CLI y CI](../cli-and-ci.md) | Opciones completas de `orbi-arch`, códigos de salida (`0`/`1`/`2`), `--open`/`--port`, diff con worktrees de Git y bot de comentarios de PR |
 | [Reglas y métricas](../rules-and-metrics.md) | Esquema y recetas de `.orbiarch.toml`, Tarjan SCC, `Ca`/`Ce`/`I`, radio de impacto y ruta más corta |
-| [Arquitectura y seguridad](../architecture-and-security.md) | Diagrama del sistema, matriz de 10 paquetes de lenguaje, vinculación de rutas API entre capas, consolidación HLD/LLD, límites de seguridad y presupuesto del bundle (`93.35 KiB` / `105 KiB`) |
+| [Arquitectura y seguridad](../architecture-and-security.md) | Diagrama del sistema, matriz de 10 paquetes de lenguaje, vinculación de rutas API entre capas, consolidación HLD/LLD, límites de seguridad y presupuesto del bundle (`93.36 KiB` / `105 KiB`) |
 | [Flujo de comentarios de PR](../ci-pr-comment.yml) | Plantilla lista para copiar y pegar de GitHub Actions (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -115,7 +115,15 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-El fragmento de entrada principal (`frontend/dist/assets/index-*.js`) tiene un límite de **105 KiB comprimido con gzip** (actualmente **93.35 KiB**); consulta [docs/architecture-and-security.md](../architecture-and-security.md) para ver el desglose completo.
+El fragmento de entrada principal (`frontend/dist/assets/index-*.js`) tiene un límite de **105 KiB comprimido con gzip** (actualmente **93.36 KiB**); consulta [docs/architecture-and-security.md](../architecture-and-security.md) para ver el desglose completo.
+
+---
+
+## Límites conocidos de vinculación estática
+
+- Importaciones de routers de FastAPI con alias (p. ej., `from api.users import router as users_router` pasado a `include_router`).
+- Nombres genéricos de variables para clientes HTTP personalizados (p. ej., `instance.get('/api/...')` sin un token de nombre HTTP/API/client).
+- URLs construidas dinámicamente en tiempo de ejecución (variables concatenadas, constructores de configuración en ejecución o cadenas indirectas de funciones auxiliares).
 
 ---
 

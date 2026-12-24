@@ -2,9 +2,9 @@
 
 # Architecture & Security
 
-ORBI-ARCH `v0.3.0` is a strictly local, deterministic architecture analyzer pairing a Python FastAPI engine and stdlib CLI with a React/Vite canvas UI.
+ORBI-ARCH `v0.3.5` is a strictly local, deterministic architecture analyzer pairing a Python FastAPI engine and stdlib CLI with a React/Vite canvas UI.
 
-- **App version:** `v0.3.0` (`__version__ = "0.3.0"`, `FastAPI(version="0.3.0")`, `/api/health` returns `version: "0.3.0"`, `frontend/package.json` `"version": "0.3.0"`)
+- **App version:** `v0.3.5` (`__version__ = "0.3.5"`, `FastAPI(version="0.3.5")`, `/api/health` returns `version: "0.3.5"`, `frontend/package.json` `"version": "0.3.5"`)
 - **Internal session schema:** `RenderSession.schema_version` remains `"0.1"`
 
 ## System Overview
@@ -56,9 +56,16 @@ All 10 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py
 
 ## Cross-Layer API Route Linking & Import Guards
 
-- **Cross-layer API route linking (`backend/orbi/api_linker.py`):** 0-token stdlib regex extraction matches frontend `/api/...` (and `/v1/...`, `/v2/...`) calls (`fetch`, `EventSource`, `axios`, etc.) to backend route handlers in Python (FastAPI/Starlette/Flask, including same-file `APIRouter`/`Blueprint` prefixes), TypeScript/JavaScript (Express/Fastify/Hono/Koa), and Go. Paths normalize `{name}`, `:name`, and `${...}` to `{param}`. Matches emit standard verified LLD edges (`HTTP <normalized_path>` for API-only edges, keeping `"imports"` and merging evidence if an AST edge already exists) while skipping self-edges and tests, rolling up automatically to HLD edges such as `c_frontend -> c_backend`.
-- **TS/JS bare-import guard (`v0.3.0`):** `resolve_import_target` skips `node:*` builtins, `@scope/pkg` scoped npm packages, and single-segment bare package names (e.g., `'react'`, `'path'`, `'zod'`). Relative imports (`./`, `../`), `@/`/`~/` aliases, and multi-segment non-scoped imports (`tsconfig` `baseUrl`) remain supported.
-- **Python 3 stdlib & package-shadowing guard (`v0.3.0`):** absolute Python imports whose top-level package is in `sys.stdlib_module_names` return `None`, and ancestor directories containing `__init__.py` are excluded from `search_dirs` so sibling packages cannot shadow stdlib modules (relative imports remain supported).
+- **AST-based cross-layer API route linking (`backend/orbi/api_linker.py`):** 0-token extraction runs directly on the parsed Tree-sitter AST (replacing raw text regexes) to match frontend `/api/...` (and `/v1/...`, `/v2/...`) calls (`fetch`, `EventSource`, `axios` incl. config-object style, `$.get`/`$.post`, `useSWR`, `api.get`, etc.) to backend route handlers in Python (FastAPI/Starlette/Flask, including `APIRouter`/`Blueprint` prefixes, `@router.get("")`, and cross-file `include_router` mounts), TypeScript/JavaScript (Express/Fastify/Hono/Koa, including passed-in `app` handlers), and Go. Paths normalize `{name}`, `:name`, and `${...}` to `{param}`. Matches emit standard verified LLD edges (`HTTP <normalized_path>` for 1 route or `HTTP (N routes)` for multiple routes; keeping `"imports"` when an AST import already exists) while skipping docstrings, comments, non-HTTP receivers (`cache`, `map`, `headers`), and tests, rolling up automatically to HLD edges such as `c_frontend -> c_backend`.
+- **Iterative AST walkers:** all 10 language extractors in `backend/orbi/extractors.py` and all AST walkers in `backend/orbi/api_linker.py` use explicit iterative stacks so deeply nested expressions never hit Python's recursion limit or wipe imports; `scanner.py` isolates `extract_ast`, `extract_namespace`, `extract_api_endpoints_ast`, and `extract_py_router_mounts_ast` in separate error guards.
+- **TS/JS bare-import, subpath & `tsconfig` guards:** `resolve_import_target` skips `node:*` builtins, Node builtin subpaths (e.g., `'fs/promises'`, `'path/posix'`, `'stream/promises'`), `@scope/pkg` scoped npm packages, `package.json` dependencies (incl. multi-segment subpaths), and single-segment bare package names without a `baseUrl` match. Relative imports (`./`, `../`), `@/`/`~/` aliases, and `tsconfig.json` / `tsconfig.app.json` / `jsconfig.json` `compilerOptions.baseUrl` (including `"extends"` and `"references"`) are supported.
+- **Python 3 stdlib & package-shadowing guard:** single-segment absolute Python imports in `sys.stdlib_module_names` return `None`; multi-segment imports allow local packages sharing stdlib names (e.g., `platform/api.py`, and `from platform import x` when `platform/__init__.py` exists); and package directories containing `__init__.py` (including 0-byte files) are excluded from `search_dirs` so sibling modules cannot shadow stdlib/third-party packages.
+
+### Known Static-Linking Limits
+
+- Aliased FastAPI router imports (e.g., `from api.users import router as users_router` passed to `include_router`).
+- Generic custom HTTP client variable names (e.g., `instance.get('/api/...')` without an HTTP/API/client naming token).
+- Dynamically constructed runtime URLs (concatenated variables, runtime config builders, or indirect helper chains).
 
 ## HTTP API Reference (`backend/orbi/server.py`)
 
@@ -104,8 +111,8 @@ All 10 language packs (`backend/orbi/lang_packs.py`, `backend/orbi/extractors.py
 
 ## Performance Budget, Testing & Release Packaging
 
-- **Initial JS bundle budget:** `frontend/dist/assets/index-*.js` must stay `<= 105 KiB` (`107,520` bytes) gzipped level 9 (currently `93.35 KiB` / `95,593` bytes).
+- **Initial JS bundle budget:** `frontend/dist/assets/index-*.js` must stay `<= 105 KiB` (`107,520` bytes) gzipped level 9 (currently `93.36 KiB` / `95,596` bytes).
 - **Lazy-loaded frontend chunks:** `ArchitectureCanvas`, `AnalysisDrawer`, `refactorContext`, `SettingsView`, `HelpView`, `exportGraph`, and `layout`.
-- **Test suite:** `78` passing `pytest` tests under `backend/tests/`.
-- **Local release archive (`orbi-arch-local-v0.3.0.zip`):** includes `backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`, `frontend/dist/`, `start-orbi.ps1`, `README.md`, `LICENSE`, and `docs/ci-pr-comment.yml`; excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
+- **Test suite:** `98` passing `pytest` tests under `backend/tests/`.
+- **Local release archive (`orbi-arch-local-v0.3.5.zip`):** includes `backend/orbi/`, `backend/requirements.txt`, `backend/pyproject.toml`, `frontend/dist/`, `start-orbi.ps1`, `README.md`, `LICENSE`, and `docs/ci-pr-comment.yml`; excludes `web/`, `.venv/`, `.cache/`, `node_modules/`, `__pycache__/`, `.git/`, and `*.pyc`.
 - **Release workflow (`.github/workflows/release.yml`):** uses Node-24-ready actions (`actions/checkout@v6`, `actions/setup-python@v6`, `actions/setup-node@v6`, `softprops/action-gh-release@v3`). `.gitattributes` marks `/web export-ignore`.

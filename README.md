@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.3.0)
+# ORBI-ARCH (v0.3.5)
 
 > See what changed since your last commit: local-first, 0-token deterministic HLD/LLD architecture mapper, cross-layer API route linker, `.orbiarch.toml` rules enforcer, and Git commit diff tool for local repositories and GitHub URLs.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.5-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -41,9 +41,9 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --install-packs --open
 ```
 
-> **Note:** `--open` requires the pre-built release archive (`orbi-arch-local-v0.3.0.zip`) or a built `frontend/dist` (`cd frontend && npm ci && npm run build`); a CLI-only GitHub `pip install` runs `scan`/`check`/`diff` in the terminal.
+> **Note:** `--open` requires the pre-built release archive (`orbi-arch-local-v0.3.5.zip`) or a built `frontend/dist` (`cd frontend && npm ci && npm run build`); a CLI-only GitHub `pip install` runs `scan`/`check`/`diff` in the terminal.
 
-For the pre-built release archive (`orbi-arch-local-v0.3.0.zip`), direct GitHub install, and dev setup (`start-orbi.ps1` / `127.0.0.1:5173`), see [docs/getting-started.md](docs/getting-started.md).
+For the pre-built release archive (`orbi-arch-local-v0.3.5.zip`), direct GitHub install, and dev setup (`start-orbi.ps1` / `127.0.0.1:5173`), see [docs/getting-started.md](docs/getting-started.md).
 
 ---
 
@@ -86,7 +86,7 @@ See [docs/cli-and-ci.md](docs/cli-and-ci.md) for all flags, exit codes, and the 
 | [Getting Started](docs/getting-started.md) | Install options, release zip, dev servers, Web UI walkthrough, shortcuts, optional AI config |
 | [CLI & CI](docs/cli-and-ci.md) | Full `orbi-arch` flags, exit codes (`0`/`1`/`2`), `--open`/`--port`, Git worktree diff, PR comment bot |
 | [Rules & Metrics](docs/rules-and-metrics.md) | `.orbiarch.toml` schema & recipes, Tarjan SCC, `Ca`/`Ce`/`I`, blast radius, shortest path |
-| [Architecture & Security](docs/architecture-and-security.md) | System diagram, 10-pack language matrix, cross-layer API linking, HLD/LLD rollup, security boundaries, bundle budget (`93.35 KiB` / `105 KiB`) |
+| [Architecture & Security](docs/architecture-and-security.md) | System diagram, 10-pack language matrix, cross-layer API linking, HLD/LLD rollup, security boundaries, bundle budget (`93.36 KiB` / `105 KiB`) |
 | [PR Comment Workflow](docs/ci-pr-comment.yml) | Copy-paste GitHub Actions template (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -113,7 +113,15 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-Main entry chunk (`frontend/dist/assets/index-*.js`) is capped at **105 KiB gzipped** (currently **93.35 KiB**); see [docs/architecture-and-security.md](docs/architecture-and-security.md) for the full breakdown.
+Main entry chunk (`frontend/dist/assets/index-*.js`) is capped at **105 KiB gzipped** (currently **93.36 KiB**); see [docs/architecture-and-security.md](docs/architecture-and-security.md) for the full breakdown.
+
+---
+
+## Known Static-Linking Limits
+
+- Aliased FastAPI router imports (e.g., `from api.users import router as users_router` passed to `include_router`).
+- Generic custom HTTP client variable names (e.g., `instance.get('/api/...')` without an HTTP/API/client naming token).
+- Dynamically constructed runtime URLs (concatenated variables, runtime config builders, or indirect helper chains).
 
 ---
 

@@ -141,7 +141,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         if get_frontend_index_file() is None:
             print(
                 "Error: frontend/dist/index.html is missing and is not included in a CLI-only GitHub "
-                "pip install. Download orbi-arch-local-v0.3.0.zip or run: "
+                "pip install. Download orbi-arch-local-v0.3.5.zip or run: "
                 "cd frontend && npm ci && npm run build",
                 file=sys.stderr,
             )

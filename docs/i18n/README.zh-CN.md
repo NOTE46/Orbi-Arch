@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.3.0)
+# ORBI-ARCH (v0.3.5)
 
 > 查看自上次提交以来的架构变化：本地优先、零 Token 消耗的确定性 HLD/LLD 架构映射工具、跨层 API 路由关联器、`.orbiarch.toml` 规则校验器与 Git 提交差异对比工具，支持本地仓库与 GitHub URL。
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.5-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -41,9 +41,9 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --install-packs --open
 ```
 
-> **注意：** `--open` 需要预构建发布包（`orbi-arch-local-v0.3.0.zip`）或已构建的 `frontend/dist`（`cd frontend && npm ci && npm run build`）；仅安装 CLI 的 GitHub `pip install` 在终端中运行 `scan`/`check`/`diff`。
+> **注意：** `--open` 需要预构建发布包（`orbi-arch-local-v0.3.5.zip`）或已构建的 `frontend/dist`（`cd frontend && npm ci && npm run build`）；仅安装 CLI 的 GitHub `pip install` 在终端中运行 `scan`/`check`/`diff`。
 
-关于预构建发布包（`orbi-arch-local-v0.3.0.zip`）、直接从 GitHub 安装以及开发环境配置（`start-orbi.ps1` / `127.0.0.1:5173`），请参阅 [docs/getting-started.md](../getting-started.md)。
+关于预构建发布包（`orbi-arch-local-v0.3.5.zip`）、直接从 GitHub 安装以及开发环境配置（`start-orbi.ps1` / `127.0.0.1:5173`），请参阅 [docs/getting-started.md](../getting-started.md)。
 
 ---
 
@@ -88,7 +88,7 @@ reason = "UI layer must not depend directly on DB layer"
 | [Getting Started](../getting-started.md) | 安装方式、发布压缩包、开发服务器、Web UI 导览、快捷键及可选 AI 配置 |
 | [CLI & CI](../cli-and-ci.md) | 完整的 `orbi-arch` 参数、退出码（`0`/`1`/`2`）、`--open`/`--port`、Git worktree 差异对比及 PR 评论机器人 |
 | [Rules & Metrics](../rules-and-metrics.md) | `.orbiarch.toml` 规则定义与常用配方、Tarjan SCC、`Ca`/`Ce`/`I`、影响范围与最短路径 |
-| [Architecture & Security](../architecture-and-security.md) | 系统架构图、10 语言包支持矩阵、跨层 API 路由关联、HLD/LLD 聚合逻辑、安全边界与构建体积预算（`93.35 KiB` / `105 KiB`） |
+| [Architecture & Security](../architecture-and-security.md) | 系统架构图、10 语言包支持矩阵、跨层 API 路由关联、HLD/LLD 聚合逻辑、安全边界与构建体积预算（`93.36 KiB` / `105 KiB`） |
 | [PR Comment Workflow](../ci-pr-comment.yml) | 可直接复制使用的 GitHub Actions 模板（`orbi-arch check` + `diff --format markdown`） |
 
 ---
@@ -115,7 +115,15 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-主入口分包（`frontend/dist/assets/index-*.js`）的 gzip 体积上限为 **105 KiB**（当前为 **93.35 KiB**）；详细拆分请参阅 [docs/architecture-and-security.md](../architecture-and-security.md)。
+主入口分包（`frontend/dist/assets/index-*.js`）的 gzip 体积上限为 **105 KiB**（当前为 **93.36 KiB**）；详细拆分请参阅 [docs/architecture-and-security.md](../architecture-and-security.md)。
+
+---
+
+## 已知静态关联限制
+
+- 使用别名的 FastAPI 路由导入（例如将 `from api.users import router as users_router` 传入 `include_router`）。
+- 通用自定义 HTTP 客户端变量名（例如不含 HTTP/API/client 命名词元的 `instance.get('/api/...')`）。
+- 运行时动态拼接的 URL（字符串变量拼接、运行时配置构建器或间接辅助函数链）。
 
 ---
 

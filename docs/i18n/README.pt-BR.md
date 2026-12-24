@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.3.0)
+# ORBI-ARCH (v0.3.5)
 
 > Veja o que mudou desde o seu último commit: mapeador determinístico de arquitetura HLD/LLD local-first e de 0 tokens, vinculador de rotas de API entre camadas, validador de regras `.orbiarch.toml` e ferramenta de diff de commits Git para repositórios locais e URLs do GitHub.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.5-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -41,9 +41,9 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --install-packs --open
 ```
 
-> **Nota:** `--open` requer o arquivo de release pré-compilado (`orbi-arch-local-v0.3.0.zip`) ou um `frontend/dist` compilado (`cd frontend && npm ci && npm run build`); uma instalação somente CLI via `pip install` do GitHub executa `scan`/`check`/`diff` no terminal.
+> **Nota:** `--open` requer o arquivo de release pré-compilado (`orbi-arch-local-v0.3.5.zip`) ou um `frontend/dist` compilado (`cd frontend && npm ci && npm run build`); uma instalação somente CLI via `pip install` do GitHub executa `scan`/`check`/`diff` no terminal.
 
-Para o arquivo de release pré-compilado (`orbi-arch-local-v0.3.0.zip`), instalação direta pelo GitHub e configuração de desenvolvimento (`start-orbi.ps1` / `127.0.0.1:5173`), consulte [docs/getting-started.md](../getting-started.md).
+Para o arquivo de release pré-compilado (`orbi-arch-local-v0.3.5.zip`), instalação direta pelo GitHub e configuração de desenvolvimento (`start-orbi.ps1` / `127.0.0.1:5173`), consulte [docs/getting-started.md](../getting-started.md).
 
 ---
 
@@ -88,7 +88,7 @@ Consulte [docs/cli-and-ci.md](../cli-and-ci.md) para todas as flags, códigos de
 | [Primeiros passos](../getting-started.md) | Opções de instalação, zip de release, servidores de desenvolvimento, tour pela interface web, atalhos e configuração opcional de IA |
 | [CLI e CI](../cli-and-ci.md) | Todas as flags de `orbi-arch`, códigos de saída (`0`/`1`/`2`), `--open`/`--port`, diff com Git worktree e bot de comentários em PR |
 | [Regras e métricas](../rules-and-metrics.md) | Esquema e receitas de `.orbiarch.toml`, Tarjan SCC, `Ca`/`Ce`/`I`, raio de impacto e menor caminho |
-| [Arquitetura e segurança](../architecture-and-security.md) | Diagrama do sistema, matriz de 10 pacotes de linguagem, vinculação de rotas de API entre camadas, consolidação HLD/LLD, limites de segurança e orçamento do bundle (`93.35 KiB` / `105 KiB`) |
+| [Arquitetura e segurança](../architecture-and-security.md) | Diagrama do sistema, matriz de 10 pacotes de linguagem, vinculação de rotas de API entre camadas, consolidação HLD/LLD, limites de segurança e orçamento do bundle (`93.36 KiB` / `105 KiB`) |
 | [Workflow de comentário em PR](../ci-pr-comment.yml) | Template pronto para copiar e colar no GitHub Actions (`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -115,7 +115,15 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-O chunk de entrada principal (`frontend/dist/assets/index-*.js`) tem limite de **105 KiB compactado com gzip** (atualmente **93.35 KiB**); consulte [docs/architecture-and-security.md](../architecture-and-security.md) para o detalhamento completo.
+O chunk de entrada principal (`frontend/dist/assets/index-*.js`) tem limite de **105 KiB compactado com gzip** (atualmente **93.36 KiB**); consulte [docs/architecture-and-security.md](../architecture-and-security.md) para o detalhamento completo.
+
+---
+
+## Limitações conhecidas de vinculação estática
+
+- Importações de routers do FastAPI com alias (ex.: `from api.users import router as users_router` passado para `include_router`).
+- Nomes genéricos de variáveis para clientes HTTP personalizados (ex.: `instance.get('/api/...')` sem um token de nomenclatura HTTP/API/client).
+- URLs construídas dinamicamente em tempo de execução (variáveis concatenadas, construtores de configuração em runtime ou cadeias indiretas de helpers).
 
 ---
 

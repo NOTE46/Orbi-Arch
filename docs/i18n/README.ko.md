@@ -1,9 +1,9 @@
-# ORBI-ARCH (v0.3.0)
+# ORBI-ARCH (v0.3.5)
 
 > 마지막 커밋 이후의 변경 사항을 바로 확인하세요: 로컬 저장소와 GitHub URL을 지원하는 로컬 우선, 0 토큰, 결정론적 HLD/LLD 아키텍처 매퍼, 크로스 레이어 API 라우트 링커, `.orbiarch.toml` 규칙 검사기 및 Git 커밋 diff 도구입니다.
 
 [![CI](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml/badge.svg)](https://github.com/NOTE46/Orbi-Arch/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.3.0-indigo)
+![Version](https://img.shields.io/badge/version-v0.3.5-indigo)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![React 19 & TypeScript](https://img.shields.io/badge/frontend-React%2019%20%7C%20TypeScript-blue)
 ![Local First](https://img.shields.io/badge/architecture-local--first-success)
@@ -41,9 +41,9 @@ pip install --no-deps --no-build-isolation -e backend
 orbi-arch scan . --install-packs --open
 ```
 
-> **참고:** `--open`은 사전 빌드된 릴리스 아카이브(`orbi-arch-local-v0.3.0.zip`) 또는 빌드된 `frontend/dist`(`cd frontend && npm ci && npm run build`)가 필요하며, CLI 전용 GitHub `pip install`은 터미널에서 `scan`/`check`/`diff`를 실행합니다.
+> **참고:** `--open`은 사전 빌드된 릴리스 아카이브(`orbi-arch-local-v0.3.5.zip`) 또는 빌드된 `frontend/dist`(`cd frontend && npm ci && npm run build`)가 필요하며, CLI 전용 GitHub `pip install`은 터미널에서 `scan`/`check`/`diff`를 실행합니다.
 
-사전 빌드된 릴리스 아카이브(`orbi-arch-local-v0.3.0.zip`), GitHub 직접 설치 및 개발 환경 구성(`start-orbi.ps1` / `127.0.0.1:5173`)은 [docs/getting-started.md](../getting-started.md)를 참고하세요.
+사전 빌드된 릴리스 아카이브(`orbi-arch-local-v0.3.5.zip`), GitHub 직접 설치 및 개발 환경 구성(`start-orbi.ps1` / `127.0.0.1:5173`)은 [docs/getting-started.md](../getting-started.md)를 참고하세요.
 
 ---
 
@@ -88,7 +88,7 @@ reason = "UI layer must not depend directly on DB layer"
 | [Getting Started](../getting-started.md) | 설치 옵션, 릴리스 zip, 개발 서버, Web UI 둘러보기, 단축키, 선택형 AI 설정 |
 | [CLI & CI](../cli-and-ci.md) | 전체 `orbi-arch` 플래그, 종료 코드(`0`/`1`/`2`), `--open`/`--port`, Git worktree diff, PR 코멘트 봇 |
 | [Rules & Metrics](../rules-and-metrics.md) | `.orbiarch.toml` 스키마 및 레시피, Tarjan SCC, `Ca`/`Ce`/`I`, 영향 범위, 최단 경로 |
-| [Architecture & Security](../architecture-and-security.md) | 시스템 다이어그램, 10개 언어 팩 매트릭스, 크로스 레이어 API 라우트 연결, HLD/LLD 롤업, 보안 경계, 번들 예산(`93.35 KiB` / `105 KiB`) |
+| [Architecture & Security](../architecture-and-security.md) | 시스템 다이어그램, 10개 언어 팩 매트릭스, 크로스 레이어 API 라우트 연결, HLD/LLD 롤업, 보안 경계, 번들 예산(`93.36 KiB` / `105 KiB`) |
 | [PR Comment Workflow](../ci-pr-comment.yml) | 바로 복사해 사용할 수 있는 GitHub Actions 템플릿(`orbi-arch check` + `diff --format markdown`) |
 
 ---
@@ -115,7 +115,15 @@ cd backend && python -m pytest -v tests
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-메인 엔트리 청크(`frontend/dist/assets/index-*.js`)는 **gzip 기준 105 KiB** 이하로 제한됩니다(현재 **93.35 KiB**). 세부 내역은 [docs/architecture-and-security.md](../architecture-and-security.md)를 참고하세요.
+메인 엔트리 청크(`frontend/dist/assets/index-*.js`)는 **gzip 기준 105 KiB** 이하로 제한됩니다(현재 **93.36 KiB**). 세부 내역은 [docs/architecture-and-security.md](../architecture-and-security.md)를 참고하세요.
+
+---
+
+## 알려진 정적 연결 제한 사항
+
+- 별칭이 지정된 FastAPI 라우터 임포트(예: `from api.users import router as users_router`를 `include_router`에 전달하는 경우).
+- 일반적인 커스텀 HTTP 클라이언트 변수명(예: HTTP/API/client 명명 토큰이 없는 `instance.get('/api/...')`).
+- 런타임에 동적으로 생성되는 URL(변수 문자열 결합, 런타임 설정 빌더, 간접 헬퍼 체인).
 
 ---
 
