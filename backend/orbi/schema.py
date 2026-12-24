@@ -137,6 +137,13 @@ class ApiEndpoint(BaseModel):
     path: str
     method: str = ""
     line: int = Field(ge=1)
+    router_var: str = ""
+
+
+class RouterMount(BaseModel):
+    target_expr: str
+    prefix: str
+    line: int = Field(ge=1)
 
 
 class ScannedFile(BaseModel):
@@ -149,6 +156,7 @@ class ScannedFile(BaseModel):
     namespace: str = ""
     api_routes: list[ApiEndpoint] = Field(default_factory=list)
     api_calls: list[ApiEndpoint] = Field(default_factory=list)
+    router_mounts: list[RouterMount] = Field(default_factory=list)
 
 
 class ScanResult(BaseModel):

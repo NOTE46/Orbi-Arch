@@ -59,8 +59,9 @@ def _fld(node: Node, field: str) -> str:
 
 def _extract_py(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node, in_class: bool = False) -> None:
+    stack: list[tuple[Node, bool]] = [(root, False)]
+    while stack:
+        node, in_class = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype == "import_statement":
             for ch in node.children:
@@ -70,11 +71,11 @@ def _extract_py(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport
                     n = _fld(ch, "name")
                     if n:
                         imports.append(RawImport(module=n, line=line, is_relative=False))
-            return
+            continue
         if ntype == "import_from_statement":
             s = _fld(node, "module_name")
             if not s:
-                return
+                continue
             is_rel = s.startswith(".")
             imported_names: list[str] = []
             for ch in node.children_by_field_name("name"):
@@ -92,33 +93,32 @@ def _extract_py(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport
                     imports.append(RawImport(module=combined, line=line, is_relative=is_rel))
             else:
                 imports.append(RawImport(module=s, line=line, is_relative=is_rel))
-            return
+            continue
         if ntype == "class_definition":
             _add_sym(symbols, "class", _fld(node, "name"), line)
             body = node.child_by_field_name("body")
             if body:
-                for ch in body.children:
-                    visit(ch, in_class=True)
-            return
+                for ch in reversed(body.children):
+                    stack.append((ch, True))
+            continue
         if ntype == "function_definition":
             _add_sym(symbols, "method" if in_class else "function", _fld(node, "name"), line)
-            return
+            continue
         if not in_class and ntype == "assignment":
             left_node = node.child_by_field_name("left")
             if left_node and left_node.type == "identifier" and left_node.text.decode("utf-8").isupper() and len(left_node.text.decode("utf-8")) > 1:
                 _add_sym(symbols, "const", left_node.text.decode("utf-8"), line)
-            return
-        for ch in node.children:
-            visit(ch, in_class=in_class)
-
-    visit(root)
+            continue
+        for ch in reversed(node.children):
+            stack.append((ch, in_class))
     return symbols, imports
 
 
 def _extract_js_ts(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node) -> None:
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype in ("import_statement", "export_statement"):
             src = _fld(node, "source")
@@ -126,7 +126,7 @@ def _extract_js_ts(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImp
                 s = _clean_str(src)
                 imports.append(RawImport(module=s, line=line, is_relative=s.startswith(".")))
             if ntype == "import_statement":
-                return
+                continue
         if ntype == "call_expression":
             fn, args = node.child_by_field_name("function"), node.child_by_field_name("arguments")
             if fn and fn.text.decode("utf-8") == "require" and args:
@@ -146,23 +146,22 @@ def _extract_js_ts(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImp
             for ch in node.children:
                 if ch.type == "variable_declarator":
                     _add_sym(symbols, "const", _fld(ch, "name"), line)
-        for ch in node.children:
-            visit(ch)
-
-    visit(root)
+        for ch in reversed(node.children):
+            stack.append(ch)
     return symbols, imports
 
 
 def _extract_c_cpp(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node) -> None:
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype == "preproc_include":
             raw = _fld(node, "path").strip()
             if raw:
                 imports.append(RawImport(module=_clean_str(raw), line=line, is_relative=raw.startswith('"')))
-            return
+            continue
         if ntype in ("struct_specifier", "class_specifier"):
             _add_sym(symbols, "class", _fld(node, "name"), line)
         elif ntype == "function_definition":
@@ -173,38 +172,36 @@ def _extract_c_cpp(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImp
                 _add_sym(symbols, "function", _fld(d, "declarator"), line)
         elif ntype == "preproc_def":
             _add_sym(symbols, "const", _fld(node, "name"), line)
-        for ch in node.children:
-            visit(ch)
-
-    visit(root)
+        for ch in reversed(node.children):
+            stack.append(ch)
     return symbols, imports
 
 
 def _extract_java(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node) -> None:
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype == "import_declaration":
             for ch in node.children:
                 if ch.type in ("scoped_identifier", "identifier"):
                     imports.append(RawImport(module=ch.text.decode("utf-8"), line=line, is_relative=False))
-            return
+            continue
         if ntype in ("class_declaration", "interface_declaration", "enum_declaration", "record_declaration"):
             _add_sym(symbols, "class", _fld(node, "name"), line)
         elif ntype == "method_declaration":
             _add_sym(symbols, "method", _fld(node, "name"), line)
-        for ch in node.children:
-            visit(ch)
-
-    visit(root)
+        for ch in reversed(node.children):
+            stack.append(ch)
     return symbols, imports
 
 
 def _extract_go(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node) -> None:
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype == "import_spec":
             p = _fld(node, "path")
@@ -215,17 +212,16 @@ def _extract_go(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport
             _add_sym(symbols, "method" if ntype == "method_declaration" else "function", _fld(node, "name"), line)
         elif ntype == "type_spec":
             _add_sym(symbols, "class", _fld(node, "name"), line)
-        for ch in node.children:
-            visit(ch)
-
-    visit(root)
+        for ch in reversed(node.children):
+            stack.append(ch)
     return symbols, imports
 
 
 def _extract_rust(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node) -> None:
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype == "mod_item":
             n = _fld(node, "name")
@@ -241,31 +237,28 @@ def _extract_rust(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImpo
             _add_sym(symbols, "function", _fld(node, "name"), line)
         elif ntype == "const_item":
             _add_sym(symbols, "const", _fld(node, "name"), line)
-        for ch in node.children:
-            visit(ch)
-
-    visit(root)
+        for ch in reversed(node.children):
+            stack.append(ch)
     return symbols, imports
 
 
 def _extract_csharp(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node) -> None:
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype == "using_directive":
             n = _fld(node, "name")
             if n:
                 imports.append(RawImport(module=n, line=line, is_relative=False))
-            return
+            continue
         if ntype in ("class_declaration", "interface_declaration", "struct_declaration", "record_declaration"):
             _add_sym(symbols, "class", _fld(node, "name"), line)
         elif ntype == "method_declaration":
             _add_sym(symbols, "method", _fld(node, "name"), line)
-        for ch in node.children:
-            visit(ch)
-
-    visit(root)
+        for ch in reversed(node.children):
+            stack.append(ch)
     return symbols, imports
 
 
@@ -278,8 +271,9 @@ def _first_child_text(node: Node, child_type: str) -> str:
 
 def _extract_kotlin(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node, in_class: bool = False) -> None:
+    stack: list[tuple[Node, bool]] = [(root, False)]
+    while stack:
+        node, in_class = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype == "import_header":
             mod = _first_child_text(node, "identifier")
@@ -287,19 +281,17 @@ def _extract_kotlin(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawIm
                 if any(ch.type == "wildcard_import" for ch in node.children):
                     mod = f"{mod}.*"
                 imports.append(RawImport(module=mod, line=line, is_relative=False))
-            return
+            continue
         if ntype in ("class_declaration", "object_declaration"):
             _add_sym(symbols, "class", _first_child_text(node, "type_identifier"), line)
-            for ch in node.children:
-                visit(ch, in_class=ch.type in ("class_body", "enum_class_body") or in_class)
-            return
+            for ch in reversed(node.children):
+                stack.append((ch, ch.type in ("class_body", "enum_class_body") or in_class))
+            continue
         if ntype == "function_declaration":
             _add_sym(symbols, "method" if in_class else "function", _first_child_text(node, "simple_identifier"), line)
-            return
-        for ch in node.children:
-            visit(ch, in_class=in_class)
-
-    visit(root)
+            continue
+        for ch in reversed(node.children):
+            stack.append((ch, in_class))
     return symbols, imports
 
 
@@ -334,8 +326,9 @@ def _php_clause_name(clause: Node) -> str:
 
 def _extract_php(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node) -> None:
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype == "namespace_use_declaration":
             group = node.child_by_field_name("body")
@@ -353,25 +346,23 @@ def _extract_php(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImpor
                         item = _php_clause_name(ch)
                         if item:
                             imports.append(RawImport(module=item, line=line, is_relative=False))
-            return
+            continue
         if ntype in ("include_expression", "include_once_expression", "require_expression", "require_once_expression"):
             if node.named_children:
                 val = _static_php_str(node.named_children[0])
                 if val:
                     imports.append(RawImport(module=val.replace("\\", "/"), line=line, is_relative=True))
-            return
+            continue
         if ntype in ("class_declaration", "interface_declaration", "trait_declaration", "enum_declaration"):
             _add_sym(symbols, "class", _fld(node, "name"), line)
         elif ntype == "method_declaration":
             _add_sym(symbols, "method", _fld(node, "name"), line)
-            return
+            continue
         elif ntype == "function_definition":
             _add_sym(symbols, "function", _fld(node, "name"), line)
-            return
-        for ch in node.children:
-            visit(ch)
-
-    visit(root)
+            continue
+        for ch in reversed(node.children):
+            stack.append(ch)
     return symbols, imports
 
 
@@ -389,8 +380,9 @@ def _find_first_descendant(node: Node, target_type: str, max_depth: int = 5) -> 
 
 def _extract_dart(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImport]]:
     symbols, imports = [], []
-
-    def visit(node: Node) -> None:
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
         ntype, line = node.type, node.start_point[0] + 1
         if ntype in ("import_or_export", "part_directive"):
             uri_node = _find_first_descendant(node, "uri")
@@ -398,22 +390,20 @@ def _extract_dart(root: Node, text: str) -> tuple[list[CodeSymbol], list[RawImpo
                 uri = _clean_str(uri_node.text.decode("utf-8"))
                 if uri and not uri.startswith("dart:"):
                     imports.append(RawImport(module=uri, line=line, is_relative=not uri.startswith("package:")))
-            return
+            continue
         if ntype in ("class_definition", "extension_declaration", "enum_declaration"):
             _add_sym(symbols, "class", _fld(node, "name"), line)
-            return
+            continue
         if ntype == "mixin_declaration":
             _add_sym(symbols, "class", _first_child_text(node, "identifier"), line)
-            return
+            continue
         if ntype == "function_signature":
             _add_sym(symbols, "function", _fld(node, "name"), line)
-            return
+            continue
         if ntype == "function_body":
-            return
-        for ch in node.children:
-            visit(ch)
-
-    visit(root)
+            continue
+        for ch in reversed(node.children):
+            stack.append(ch)
     return symbols, imports
 
 

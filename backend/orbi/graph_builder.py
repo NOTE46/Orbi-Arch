@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from orbi.api_linker import normalize_api_path
 from orbi.repo_adapter import resolve_local_repo
 from orbi.scanner import scan_repository
 from orbi.schema import (
@@ -45,6 +46,11 @@ _NODE_BUILTINS = frozenset({
     "perf_hooks", "module", "test", "tty", "dgram", "cluster", "v8", "inspector",
     "string_decoder", "punycode", "async_hooks", "diagnostics_channel",
     "trace_events", "wasi",
+})
+_NODE_BUILTIN_SUBPATHS = frozenset({
+    "assert/strict", "dns/promises", "fs/promises", "inspector/promises",
+    "path/posix", "path/win32", "readline/promises", "stream/consumers",
+    "stream/promises", "stream/web", "timers/promises", "util/types",
 })
 
 
@@ -112,7 +118,7 @@ def resolve_import_target(
                             return c + s
             return None
 
-        if mod.startswith("node:"):
+        if mod.startswith("node:") or mod in _NODE_BUILTIN_SUBPATHS:
             return None
         if imp.is_relative or mod.startswith(("./", "../")):
             return _ts([posixpath.join(src_dir, mod)])
@@ -135,6 +141,8 @@ def resolve_import_target(
                 return None
             if base_url_dir is not None:
                 return _ts([posixpath.join(base_url_dir, mod) if base_url_dir else mod])
+            return None
+        if js_external_pkgs and mod.split("/", 1)[0] in js_external_pkgs:
             return None
         cands = [mod] + [posixpath.join("/".join(parts[:i]), mod) for i in range(len(parts), 0, -1)]
         if base_url_dir is not None:
@@ -189,6 +197,12 @@ def resolve_import_target(
                 for d in search_dirs:
                     if hit := _py_exact(posixpath.join(d, parent_rel) if d else parent_rel):
                         return hit
+            else:
+                for d in search_dirs:
+                    cand = posixpath.join(d, parent_rel) if d else parent_rel
+                    init_cand = f"{cand}/__init__.py"
+                    if init_cand in known_files:
+                        return init_cand
         return None
 
     if language in ("c", "cpp"):
@@ -469,11 +483,76 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
                     p["evidence"].append(EdgeEvidence(file=f.rel_path, line=imp.line))
 
     route_index: dict[str, list[tuple[str, str]]] = {}
+    route_seen: set[tuple[str, str, str]] = set()
+    routes_by_file: dict[str, list[Any]] = {}
+
+    def _index_route(path: str, target_file: str, method: str) -> None:
+        norm = normalize_api_path(path)
+        if not norm:
+            return
+        key = (norm, target_file, method)
+        if key not in route_seen:
+            route_seen.add(key)
+            route_index.setdefault(norm, []).append((target_file, method))
+
     for f in scan.files:
         if is_test_file(f.rel_path):
             continue
+        routes_by_file[f.rel_path] = f.api_routes
         for ep in f.api_routes:
-            route_index.setdefault(ep.path, []).append((f.rel_path, ep.method))
+            if not ep.router_var:
+                _index_route(ep.path, f.rel_path, ep.method)
+
+    for f in scan.files:
+        if is_test_file(f.rel_path) or not f.router_mounts:
+            continue
+        for mount in f.router_mounts:
+            target_file = ""
+            target_var = ""
+            expr = mount.target_expr
+            if any(r.router_var == expr for r in f.api_routes):
+                target_file, target_var = f.rel_path, expr
+            elif "." in expr:
+                mod_part, var_part = expr.rsplit(".", 1)
+                for imp in f.imports:
+                    if imp.module == mod_part or imp.module.endswith("." + mod_part):
+                        resolved = resolve_import_target(
+                            f.rel_path, imp, f.language, known_files,
+                            dart_package_name=dart_package_name,
+                            file_namespaces=file_namespaces,
+                            python_package_dirs=python_package_dirs,
+                            ts_base_urls=ts_base_urls,
+                            js_external_pkgs=js_external_pkgs,
+                        )
+                        if resolved and resolved in routes_by_file:
+                            target_file, target_var = resolved, var_part
+                            break
+            else:
+                for imp in f.imports:
+                    if imp.module.rsplit(".", 1)[-1] == expr:
+                        resolved = resolve_import_target(
+                            f.rel_path, imp, f.language, known_files,
+                            dart_package_name=dart_package_name,
+                            file_namespaces=file_namespaces,
+                            python_package_dirs=python_package_dirs,
+                            ts_base_urls=ts_base_urls,
+                            js_external_pkgs=js_external_pkgs,
+                        )
+                        if resolved and resolved in routes_by_file:
+                            target_file, target_var = resolved, expr
+                            break
+            if not target_file or is_test_file(target_file):
+                continue
+            tgt_routes = routes_by_file.get(target_file, [])
+            matched = [r for r in tgt_routes if r.router_var == target_var]
+            if not matched:
+                uniq_vars = {r.router_var for r in tgt_routes if r.router_var}
+                if len(uniq_vars) == 1:
+                    only_var = next(iter(uniq_vars))
+                    matched = [r for r in tgt_routes if r.router_var == only_var]
+            for r in matched:
+                combined = mount.prefix.rstrip("/") if not r.path else f"{mount.prefix.rstrip('/')}/{r.path.lstrip('/')}"
+                _index_route(combined, target_file, r.method)
 
     for f in scan.files:
         if is_test_file(f.rel_path):
