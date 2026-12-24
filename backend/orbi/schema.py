@@ -137,6 +137,13 @@ class ApiEndpoint(BaseModel):
     path: str
     method: str = ""
     line: int = Field(ge=1)
+    router_var: str = ""
+
+
+class RouterMount(BaseModel):
+    target_expr: str
+    prefix: str
+    line: int = Field(ge=1)
 
 
 class ScannedFile(BaseModel):
@@ -149,6 +156,7 @@ class ScannedFile(BaseModel):
     namespace: str = ""
     api_routes: list[ApiEndpoint] = Field(default_factory=list)
     api_calls: list[ApiEndpoint] = Field(default_factory=list)
+    router_mounts: list[RouterMount] = Field(default_factory=list)
 
 
 class ScanResult(BaseModel):
@@ -157,6 +165,9 @@ class ScanResult(BaseModel):
     skipped_count: int = 0
     truncated: bool = False
     missing_packs: list[str] = Field(default_factory=list)
+    python_package_dirs: list[str] = Field(default_factory=list)
+    ts_base_urls: dict[str, str] = Field(default_factory=dict)
+    js_external_pkgs: list[str] = Field(default_factory=list)
 
 
 class StructuralIR(BaseModel):
