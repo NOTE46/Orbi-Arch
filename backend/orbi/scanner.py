@@ -19,6 +19,7 @@ from orbi.schema import RepoContext, ScannedFile, ScanResult
 from orbi.security import MAX_SCAN_FILES, is_blocked_dir, is_safe_repo_file, to_repo_rel_posix
 
 EXT_MAP = {k: (v[1], v[2]) for k, v in EXT_TO_SPEC.items()}
+LOW_PRIORITY_DIRS = frozenset({"tests", "test", "docs", "docs_src", "examples"})
 _PARSERS: dict[str, Parser] = {}
 _JSONC_COMMENT_RE = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/')
 _JSONC_TRAILING_COMMA_RE = re.compile(r'"(?:\\.|[^"\\])*"|,\s*(?=[}\]])')
@@ -136,6 +137,7 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
             pass
 
     scanned_files: list[ScannedFile] = []
+    candidates: list[tuple[str, Path]] = []
     secondary_candidates: list[tuple[Path, bytes, str]] = []
     missing_packs_set: set[str] = set()
     python_package_dirs_set: set[str] = set()
@@ -143,7 +145,6 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
     ts_base_ranks: dict[str, int] = {}
     js_external_pkgs_set: set[str] = set()
     skipped_count = 0
-    truncated = False
 
     for dirpath, dirnames, filenames in os.walk(root_path, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if not is_blocked_dir(d))
@@ -190,101 +191,101 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
                 skipped_count += 1
                 continue
 
-            if len(scanned_files) >= MAX_SCAN_FILES:
-                truncated = True
-                break
-
-            try:
-                raw_bytes = file_path.read_bytes()
-                text = raw_bytes.decode("utf-8", errors="replace")
-            except Exception:
-                skipped_count += 1
-                continue
-
-            pack_id, language, grammar = EXT_TO_SPEC[ext]
-            symbols, imports, namespace, api_routes, api_calls, router_mounts = [], [], "", [], [], []
-            if ext in (".vue", ".svelte"):
-                scripts = extract_sfc_scripts(text)
-                if not scripts:
-                    if not is_grammar_installed(grammar, c_dir):
-                        missing_packs_set.add(pack_id)
-                else:
-                    for blk_grammar, blk_code, line_offset in scripts:
-                        if is_grammar_installed(blk_grammar, c_dir):
-                            try:
-                                parser = _obtain_parser(blk_grammar)
-                                blk_bytes = blk_code.encode("utf-8")
-                                tree = parser.parse(blk_bytes)
-                            except Exception:
-                                continue
-                            try:
-                                blk_syms, blk_imps = extract_ast(blk_grammar, tree.root_node, blk_bytes)
-                                for s in blk_syms:
-                                    if len(symbols) < 15:
-                                        symbols.append(s.model_copy(update={"line": s.line + line_offset}))
-                                for imp in blk_imps:
-                                    imports.append(imp.model_copy(update={"line": imp.line + line_offset}))
-                            except Exception:
-                                pass
-                            try:
-                                blk_routes, blk_calls = extract_api_endpoints_ast(language, tree.root_node, blk_bytes)
-                                for ep in blk_routes:
-                                    api_routes.append(ep.model_copy(update={"line": ep.line + line_offset}))
-                                for ep in blk_calls:
-                                    api_calls.append(ep.model_copy(update={"line": ep.line + line_offset}))
-                            except Exception:
-                                pass
-                        else:
-                            missing_packs_set.add(pack_id)
-            elif is_grammar_installed(grammar, c_dir):
-                tree = None
-                try:
-                    parser = _obtain_parser(grammar)
-                    tree = parser.parse(raw_bytes)
-                except Exception:
-                    tree = None
-                if tree is not None:
-                    try:
-                        symbols, imports = extract_ast(grammar, tree.root_node, raw_bytes)
-                    except Exception:
-                        symbols, imports = [], []
-                    try:
-                        namespace = extract_namespace(grammar, tree.root_node)
-                    except Exception:
-                        namespace = ""
-                    try:
-                        api_routes, api_calls = extract_api_endpoints_ast(language, tree.root_node, raw_bytes)
-                    except Exception:
-                        api_routes, api_calls = [], []
-                    if language == "python":
-                        try:
-                            router_mounts = extract_py_router_mounts_ast(tree.root_node)
-                        except Exception:
-                            router_mounts = []
-            else:
-                missing_packs_set.add(pack_id)
-
             rel_posix = to_repo_rel_posix(root_path, file_path)
-            line_count = max(1, len(text.splitlines()))
-            sha256 = hashlib.sha256(raw_bytes).hexdigest()
+            candidates.append((rel_posix, file_path))
 
-            scanned_files.append(
-                ScannedFile(
-                    rel_path=rel_posix,
-                    language=language,
-                    sha256=sha256,
-                    line_count=line_count,
-                    symbols=symbols,
-                    imports=imports,
-                    namespace=namespace,
-                    api_routes=api_routes,
-                    api_calls=api_calls,
-                    router_mounts=router_mounts,
-                )
+    candidates.sort(key=lambda item: (any(d.lower() in LOW_PRIORITY_DIRS for d in item[0].split("/")[:-1]), item[0]))
+    truncated = len(candidates) > MAX_SCAN_FILES
+
+    for rel_posix, file_path in candidates[:MAX_SCAN_FILES]:
+        try:
+            raw_bytes = file_path.read_bytes()
+            text = raw_bytes.decode("utf-8", errors="replace")
+        except Exception:
+            skipped_count += 1
+            continue
+
+        ext = file_path.suffix.lower()
+        pack_id, language, grammar = EXT_TO_SPEC[ext]
+        symbols, imports, namespace, api_routes, api_calls, router_mounts = [], [], "", [], [], []
+        if ext in (".vue", ".svelte"):
+            scripts = extract_sfc_scripts(text)
+            if not scripts:
+                if not is_grammar_installed(grammar, c_dir):
+                    missing_packs_set.add(pack_id)
+            else:
+                for blk_grammar, blk_code, line_offset in scripts:
+                    if is_grammar_installed(blk_grammar, c_dir):
+                        try:
+                            parser = _obtain_parser(blk_grammar)
+                            blk_bytes = blk_code.encode("utf-8")
+                            tree = parser.parse(blk_bytes)
+                        except Exception:
+                            continue
+                        try:
+                            blk_syms, blk_imps = extract_ast(blk_grammar, tree.root_node, blk_bytes)
+                            for s in blk_syms:
+                                if len(symbols) < 15:
+                                    symbols.append(s.model_copy(update={"line": s.line + line_offset}))
+                            for imp in blk_imps:
+                                imports.append(imp.model_copy(update={"line": imp.line + line_offset}))
+                        except Exception:
+                            pass
+                        try:
+                            blk_routes, blk_calls = extract_api_endpoints_ast(language, tree.root_node, blk_bytes)
+                            for ep in blk_routes:
+                                api_routes.append(ep.model_copy(update={"line": ep.line + line_offset}))
+                            for ep in blk_calls:
+                                api_calls.append(ep.model_copy(update={"line": ep.line + line_offset}))
+                        except Exception:
+                            pass
+                    else:
+                        missing_packs_set.add(pack_id)
+        elif is_grammar_installed(grammar, c_dir):
+            tree = None
+            try:
+                parser = _obtain_parser(grammar)
+                tree = parser.parse(raw_bytes)
+            except Exception:
+                tree = None
+            if tree is not None:
+                try:
+                    symbols, imports = extract_ast(grammar, tree.root_node, raw_bytes)
+                except Exception:
+                    symbols, imports = [], []
+                try:
+                    namespace = extract_namespace(grammar, tree.root_node)
+                except Exception:
+                    namespace = ""
+                try:
+                    api_routes, api_calls = extract_api_endpoints_ast(language, tree.root_node, raw_bytes)
+                except Exception:
+                    api_routes, api_calls = [], []
+                if language == "python":
+                    try:
+                        router_mounts = extract_py_router_mounts_ast(tree.root_node)
+                    except Exception:
+                        router_mounts = []
+        else:
+            missing_packs_set.add(pack_id)
+
+        line_count = max(1, len(text.splitlines()))
+        sha256 = hashlib.sha256(raw_bytes).hexdigest()
+
+        scanned_files.append(
+            ScannedFile(
+                rel_path=rel_posix,
+                language=language,
+                sha256=sha256,
+                line_count=line_count,
+                symbols=symbols,
+                imports=imports,
+                namespace=namespace,
+                api_routes=api_routes,
+                api_calls=api_calls,
+                router_mounts=router_mounts,
             )
-
-        if truncated:
-            break
+        )
 
     # Secondary extension fallback if 0 primary files found
     if not scanned_files and secondary_candidates:
@@ -311,6 +312,7 @@ def scan_repository(repo: RepoContext, cache_dir: Path | None = None) -> ScanRes
         files=scanned_files,
         skipped_count=skipped_count,
         truncated=truncated,
+        total_code_files=len(candidates),
         missing_packs=sorted(missing_packs_set),
         python_package_dirs=sorted(python_package_dirs_set),
         ts_base_urls=ts_base_urls,

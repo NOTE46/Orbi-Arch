@@ -592,6 +592,11 @@ export function AnalysisDrawer({
 
             {rules && rules.config_found && (
               <div className="space-y-2.5">
+                {session.session.stats.total_code_files ? (
+                  <p className="text-[11px] text-inferred">
+                    Partial graph: {session.session.stats.files_scanned} of {session.session.stats.total_code_files} files checked
+                  </p>
+                ) : null}
                 <div className="flex items-center justify-between p-2.5 rounded-xl border border-line bg-canvas">
                   <span className="text-[11px] font-medium text-fg">Overall Status</span>
                   <span
@@ -702,6 +707,9 @@ export function AnalysisDrawer({
 
                 {diffResult && (
                   <div className="space-y-3">
+                    {(session.session.stats.total_code_files || diffResult.partial) ? (
+                      <p className="text-[11px] text-inferred">Partial graph: diff reflects scanned file cap.</p>
+                    ) : null}
                     <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                       <div className="p-2 rounded-lg border border-solid border-verified bg-canvas text-verified font-mono">
                         +{diffResult.added_nodes.length} nodes

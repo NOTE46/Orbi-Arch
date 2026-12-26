@@ -76,6 +76,7 @@ export interface DiffResponse {
   resolved_cycles: string[][];
   blast_deltas: DiffBlastDelta[];
   markdown: string;
+  partial?: boolean;
 }
 
 export interface DiffOverlay {

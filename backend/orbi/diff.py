@@ -133,6 +133,7 @@ def diff_git_refs(
             session_b, _, scan_b = scan_local_repo_detailed(str(wt_b), cache_dir=cache_dir)
             result = diff_sessions(session_a, session_b, scope=scope)
             result["missing_packs"] = sorted(set(scan_a.missing_packs) | set(scan_b.missing_packs))
+            result["partial"] = bool(scan_a.truncated or scan_b.truncated)
         finally:
             for wt in reversed(created):
                 _run_git(["-C", str(repo_root), "worktree", "remove", "--force", str(wt)], check=False)
@@ -155,7 +156,13 @@ def format_diff_markdown(diff_result: dict[str, Any]) -> str:
     new_cycles, resolved_cycles = diff_result.get("new_cycles", []), diff_result.get("resolved_cycles", [])
     blast_deltas = diff_result.get("blast_deltas", [])
     missing_packs = diff_result.get("missing_packs") or []
+    partial = bool(diff_result.get("partial"))
     lines = [header, "", f"Scope: `{scope}`"]
+    if partial:
+        lines += [
+            "",
+            "> **Warning:** Partial scan — one or both refs exceeded the file cap; diff results may be incomplete.",
+        ]
     if missing_packs:
         packs_str = ", ".join(f"`{p}`" for p in missing_packs)
         lines += [

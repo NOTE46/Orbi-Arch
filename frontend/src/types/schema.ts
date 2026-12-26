@@ -78,7 +78,7 @@ export interface SessionMeta {
   dirty?: boolean;
   is_demo?: boolean;
   created_at: string; // ISO 8601
-  stats: { files_scanned: number; verified_edges: number; inferred_edges: number }; // across BOTH scopes
+  stats: { files_scanned: number; verified_edges: number; inferred_edges: number; total_code_files?: number | null }; // across BOTH scopes
 }
 
 export interface RenderSession {

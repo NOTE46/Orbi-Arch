@@ -300,6 +300,9 @@ export function SessionOverview({ session, onUpdateOverrides, onExportJson, onBa
         <div className="flex items-center gap-2 shrink-0">
           <div className="hidden sm:flex items-center gap-1.5 text-xs">
             <span className="px-2 py-0.5 rounded bg-elevated border border-line text-muted">{session.session.stats.files_scanned} files</span>
+            {session.session.stats.total_code_files ? (
+              <span className="px-2 py-0.5 rounded border border-inferred text-inferred bg-elevated">Partial scan: {session.session.stats.files_scanned} of {session.session.stats.total_code_files} files</span>
+            ) : null}
             <span className="px-2 py-0.5 rounded border border-solid border-verified text-verified bg-elevated">{session.session.stats.verified_edges} verified</span>
             <span className="px-2 py-0.5 rounded border border-dashed border-inferred text-inferred bg-elevated">{session.session.stats.inferred_edges} inferred</span>
           </div>
