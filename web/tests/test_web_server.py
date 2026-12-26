@@ -24,9 +24,10 @@ for _p in (str(_REPO_ROOT), str(_BACKEND_DIR)):
         sys.path.insert(0, _p)
 
 import orbi.scanner as orbi_scanner  # noqa: E402
+from orbi.metrics import compute_analysis  # noqa: E402
 from orbi.schema import RenderSession, validate_session  # noqa: E402
 
-from web.server.app import create_web_app  # noqa: E402
+from web.server.app import _worker_env, create_web_app  # noqa: E402
 from web.server.cache import GzipLRUCache  # noqa: E402
 from web.server.config import WebConfig, parse_github_repo  # noqa: E402
 from web.server.rate_limit import SlidingWindowRateLimiter  # noqa: E402
@@ -290,6 +291,7 @@ def test_single_flight_concurrency_cap_and_cache_hit(tmp_path: Path) -> None:
         rl_ip_per_hour=100,
         rl_global_per_hour=100,
         rl_cached_per_min=30,
+        trust_proxy_header="X-Real-IP",
     )
     app = create_web_app(config=cfg, worker_cmd_builder=mock_worker_cmd)
 
@@ -350,3 +352,152 @@ def test_temp_dir_sweep_cleans_stale_orbi_web_dirs() -> None:
     finally:
         if stale.exists():
             stale.rmdir()
+
+
+def test_precomputed_analysis_matches_compute_analysis(tmp_path: Path) -> None:
+    archive = _make_tar_gz(
+        [
+            ("r-s/api/server.py", "import data.store\n\ndef handle():\n    return data.store.get()\n", "file"),
+            ("r-s/data/store.py", "def get():\n    return 1\n", "file"),
+        ]
+    )
+    dest = tmp_path / "analysis_repo"
+    stats = extract_tarball_stream(io.BytesIO(archive), dest)
+    payload = scan_extracted_repo("org", "analysis", dest, stats)
+    session = RenderSession.model_validate(payload["session"])
+
+    assert set(payload["analysis"].keys()) == {"hld", "lld"}
+    for scope in ("hld", "lld"):
+        expected = compute_analysis(session, scope)
+        got = payload["analysis"][scope]
+        assert got == expected
+        assert got["scope"] == scope
+        assert "cycles" in got and "nodes" in got and "hotspots" in got
+        assert any("blast_radius" in h for h in got["hotspots"])
+
+
+def test_honest_rules_report_passed_incomplete_and_failed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. Complete clean repo -> passed
+    clean_arch = _make_tar_gz(
+        [
+            ("r-s/api/a.py", "import data.b\n", "file"),
+            ("r-s/data/b.py", "X = 1\n", "file"),
+            ("r-s/.orbiarch.toml", "[rules]\nmax_cycles = 0\n", "file"),
+        ]
+    )
+    clean_dest = tmp_path / "clean"
+    clean_stats = extract_tarball_stream(io.BytesIO(clean_arch), clean_dest)
+    clean_payload = scan_extracted_repo("org", "clean", clean_dest, clean_stats)
+    clean_report = clean_payload["rules_report"]
+    assert clean_report["status"] == "passed"
+    assert clean_report["passed"] is True
+    assert clean_report["scope"] == "hld"
+    assert clean_report["partial"] is False
+    assert clean_report["exit_code"] == 0
+
+    # 2. Partial clean repo -> incomplete (never falsely passed!)
+    partial_entries = [(f"r-s/p{i}/m{i}.py", f"VAL = {i}\n", "file") for i in range(5)]
+    partial_entries.append(("r-s/.orbiarch.toml", "[rules]\nmax_cycles = 0\n", "file"))
+    partial_dest = tmp_path / "partial_clean"
+    partial_stats = extract_tarball_stream(io.BytesIO(_make_tar_gz(partial_entries)), partial_dest)
+    monkeypatch.setattr(orbi_scanner, "MAX_SCAN_FILES", 3)
+
+    partial_payload = scan_extracted_repo("org", "partial", partial_dest, partial_stats)
+    partial_report = partial_payload["rules_report"]
+    assert partial_report["status"] == "incomplete"
+    assert partial_report["passed"] is False
+    assert partial_report["scope"] == "hld"
+    assert partial_report["partial"] is True
+    assert partial_report["exit_code"] == 2
+    assert partial_payload["scan_meta"]["truncated"] is True
+    assert partial_payload["scan_meta"]["total_code_files"] == 5
+
+    # 3. Partial repo with cycle violation inside cap -> failed (with partial=True)
+    cyc_entries = [
+        ("r-s/a/m.py", "import b.m\n", "file"),
+        ("r-s/b/m.py", "import a.m\n", "file"),
+        ("r-s/c/m.py", "X = 1\n", "file"),
+        ("r-s/d/m.py", "Y = 2\n", "file"),
+        ("r-s/.orbiarch.toml", "[rules]\nmax_cycles = 0\n", "file"),
+    ]
+    cyc_dest = tmp_path / "partial_cycle"
+    cyc_stats = extract_tarball_stream(io.BytesIO(_make_tar_gz(cyc_entries)), cyc_dest)
+    cyc_payload = scan_extracted_repo("org", "cycle", cyc_dest, cyc_stats)
+    cyc_report = cyc_payload["rules_report"]
+    assert cyc_report["status"] == "failed"
+    assert cyc_report["passed"] is False
+    assert cyc_report["scope"] == "hld"
+    assert cyc_report["partial"] is True
+    assert cyc_report["exit_code"] == 1
+
+
+def test_proxy_header_ignored_by_default_and_honored_when_configured() -> None:
+    def fast_worker(owner: str, repo: str, _work_dir: Path) -> list[str]:
+        code = f"import json; print(json.dumps({{'session': {{'ok': True, 'repo': '{owner}/{repo}'}}, 'scan_meta': {{}}}}))"
+        return [sys.executable, "-c", code]
+
+    async def _send_two(cfg: WebConfig) -> tuple[int, int]:
+        app = create_web_app(config=cfg, worker_cmd_builder=fast_worker)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            r1 = await client.get("/api/scan?repo=org/one", headers={"X-Real-IP": "1.1.1.1"})
+            r2 = await client.get("/api/scan?repo=org/two", headers={"X-Real-IP": "2.2.2.2"})
+            return r1.status_code, r2.status_code
+
+    default_cfg = WebConfig(
+        worker_timeout_sec=5.0,
+        rl_ip_per_min=1,
+        rl_ip_per_hour=10,
+        rl_global_per_hour=50,
+    )
+    assert default_cfg.trust_proxy_header == ""
+    assert asyncio.run(_send_two(default_cfg)) == (200, 429)
+
+    trusted_cfg = WebConfig(
+        worker_timeout_sec=5.0,
+        rl_ip_per_min=1,
+        rl_ip_per_hour=10,
+        rl_global_per_hour=50,
+        trust_proxy_header="X-Real-IP",
+    )
+    assert asyncio.run(_send_two(trusted_cfg)) == (200, 200)
+
+
+def test_unsupported_code_extensions_reported_cleanly(tmp_path: Path) -> None:
+    archive = _make_tar_gz(
+        [
+            ("r-s/src/main.zig", "pub fn main() void {}\n", "file"),
+            ("r-s/src/util.zig", "pub const x = 1;\n", "file"),
+            ("r-s/lib/app.ex", "defmodule App do\nend\n", "file"),
+            ("r-s/README.md", "# Docs\n", "file"),
+        ]
+    )
+    dest = tmp_path / "unsupported_repo"
+    stats = extract_tarball_stream(io.BytesIO(archive), dest)
+    assert stats.unsupported_exts == {".zig": 2, ".ex": 1}
+
+    payload = scan_extracted_repo("org", "zigex", dest, stats)
+    session = RenderSession.model_validate(payload["session"])
+    assert validate_session(session) == []
+    assert payload["session"]["session"]["stats"]["files_scanned"] == 0
+    assert payload["rules_report"] is None
+    assert payload["scan_meta"]["detected_unsupported_exts"] == [".zig", ".ex"]
+    assert "Kotlin" in payload["scan_meta"]["supported_languages"]
+
+
+def test_treesitter_cache_env_forwarded_to_worker(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    custom_dir = str(tmp_path / "custom_ts_cache")
+    monkeypatch.setenv("ORBI_TREESITTER_CACHE", custom_dir)
+    cfg = WebConfig.from_env()
+    assert cfg.treesitter_cache_dir == custom_dir
+    assert _worker_env(cfg)["ORBI_TREESITTER_CACHE"] == custom_dir
+
+    monkeypatch.delenv("ORBI_TREESITTER_CACHE", raising=False)
+    empty_cfg = WebConfig.from_env()
+    assert empty_cfg.treesitter_cache_dir == ""
+    assert "ORBI_TREESITTER_CACHE" not in _worker_env(empty_cfg)

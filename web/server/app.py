@@ -67,13 +67,15 @@ def _sweep_stale_temp_dirs() -> None:
         pass
 
 
-def _worker_env() -> dict[str, str]:
+def _worker_env(cfg: WebConfig | None = None) -> dict[str, str]:
     env = dict(os.environ)
     paths = [str(_REPO_ROOT), str(_BACKEND_DIR)]
     if existing := env.get("PYTHONPATH"):
         paths.append(existing)
     env["PYTHONPATH"] = os.pathsep.join(paths)
     env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+    if cfg is not None and cfg.treesitter_cache_dir:
+        env["ORBI_TREESITTER_CACHE"] = cfg.treesitter_cache_dir
     return env
 
 
@@ -157,7 +159,7 @@ def create_web_app(
                     *argv,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
-                    env=_worker_env(),
+                    env=_worker_env(cfg),
                 )
                 try:
                     stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=cfg.worker_timeout_sec)
@@ -190,7 +192,7 @@ def create_web_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         key = f"{owner}/{repo}"
-        ip = get_client_ip(request)
+        ip = get_client_ip(request, cfg.trust_proxy_header)
 
         cached = cache.get(key)
         if cached is not None:

@@ -97,9 +97,11 @@ class SlidingWindowRateLimiter:
         return True, 0, ""
 
 
-def get_client_ip(request: Request) -> str:
-    """Extract client IP, preferring edge-overwritten X-Real-IP over direct socket host."""
-    real_ip = (request.headers.get("x-real-ip") or "").strip()
-    if real_ip:
-        return real_ip
+def get_client_ip(request: Request, trust_proxy_header: str = "") -> str:
+    """Extract client IP, trusting a proxy header only when explicitly configured."""
+    header_name = trust_proxy_header.strip()
+    if header_name:
+        forwarded = (request.headers.get(header_name) or "").strip()
+        if forwarded:
+            return forwarded
     return request.client.host if request.client and request.client.host else "unknown"

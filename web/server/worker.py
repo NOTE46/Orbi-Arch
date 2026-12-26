@@ -2,23 +2,33 @@
 
 from __future__ import annotations
 
+import datetime
 import gzip
 import json
+import os
 import re
 import sys
 import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO
 
 from orbi.graph_builder import build_render_session
-from orbi.lang_packs import EXT_TO_SPEC
+from orbi.lang_packs import EXT_TO_SPEC, PACK_CATALOG, install_pack, is_pack_installed
+from orbi.metrics import compute_analysis
 from orbi.rules import DEFAULT_RULES_FILENAME, evaluate_rules, load_rules
 from orbi.scanner import scan_repository
-from orbi.schema import RepoContext, validate_session
+from orbi.schema import (
+    RenderSession,
+    RepoContext,
+    SessionMeta,
+    SessionOverrides,
+    SessionStats,
+    validate_session,
+)
 from orbi.security import is_blocked_dir, is_blocked_file
 
 from web.server.config import (
@@ -42,8 +52,25 @@ CONFIG_FILENAMES = frozenset({
     "tsconfig.app.json",
     "jsconfig.json",
     DEFAULT_RULES_FILENAME,
+    "pyproject.toml",
+    "go.mod",
+    "Cargo.toml",
+    "pom.xml",
+    "build.gradle",
+    "composer.json",
+    "Gemfile",
+    "pubspec.yaml",
 })
 PRIMARY_CODE_EXTS = frozenset(EXT_TO_SPEC.keys())
+UNSUPPORTED_CODE_EXTS = frozenset({
+    ".rb", ".swift", ".scala", ".lua", ".ex", ".exs", ".erl", ".hrl", ".zig",
+    ".nim", ".hs", ".clj", ".cljs", ".r", ".jl", ".sol", ".pl", ".pm", ".m",
+    ".mm", ".groovy", ".gradle", ".vb", ".fs", ".fsx", ".sh", ".bash", ".zsh",
+    ".ps1", ".sql", ".proto", ".graphql", ".gql", ".tf", ".hcl", ".html",
+    ".htm", ".css", ".scss", ".sass", ".less", ".xml", ".coffee", ".elm",
+    ".ml", ".mli", ".v", ".sv", ".vhdl", ".d", ".ada", ".f90", ".lisp",
+    ".rkt", ".scm", ".cr", ".hx", ".nix", ".odin", ".gleam", ".mojo", ".wasm",
+})
 _HEX40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 _COPY_CHUNK = 64 * 1024
 
@@ -193,10 +220,22 @@ def _safe_rel_parts(member_name: str) -> tuple[str, ...] | None:
 
 
 def _is_wanted_file(filename: str) -> bool:
-    if filename in CONFIG_FILENAMES:
+    if filename in CONFIG_FILENAMES or filename.lower().endswith(".csproj"):
         return True
     suffix = Path(filename).suffix.lower()
     return suffix in PRIMARY_CODE_EXTS
+
+
+def install_all_language_packs(cache_dir: str = "") -> list[str]:
+    """Install any missing language packs from PACK_CATALOG into cache_dir."""
+    c_dir = Path(cache_dir) if cache_dir else None
+    installed_now: list[str] = []
+    for pack in PACK_CATALOG:
+        pack_id = pack["id"]
+        if not is_pack_installed(pack_id, cache_dir=c_dir):
+            install_pack(pack_id, cache_dir=c_dir)
+            installed_now.append(pack_id)
+    return installed_now
 
 
 @dataclass(frozen=True)
@@ -206,6 +245,7 @@ class ExtractionStats:
     unpacked_bytes: int
     total_code_files: int
     pax_sha: str
+    unsupported_exts: dict[str, int] = field(default_factory=dict)
 
 
 def extract_tarball_stream(
@@ -232,6 +272,7 @@ def extract_tarball_stream(
     unpacked_bytes = 0
     total_code_files = 0
     pax_sha = ""
+    unsupported_exts: dict[str, int] = {}
 
     try:
         with tarfile.open(fileobj=plain, mode="r|") as tar:
@@ -248,6 +289,9 @@ def extract_tarball_stream(
                     continue
                 filename = rel_parts[-1]
                 if not _is_wanted_file(filename):
+                    suffix = Path(filename).suffix.lower()
+                    if suffix in UNSUPPORTED_CODE_EXTS and suffix not in PRIMARY_CODE_EXTS:
+                        unsupported_exts[suffix] = unsupported_exts.get(suffix, 0) + 1
                     continue
                 if member.size < 0 or member.size > max_single_file_bytes:
                     continue
@@ -306,6 +350,7 @@ def extract_tarball_stream(
         unpacked_bytes=unpacked_bytes,
         total_code_files=total_code_files,
         pax_sha=pax_sha,
+        unsupported_exts=unsupported_exts,
     )
 
 
@@ -329,7 +374,27 @@ def scan_extracted_repo(
     )
     try:
         scan = scan_repository(repo_ctx, cache_dir=cache_dir)
-        session, _ = build_render_session(scan)
+        if not scan.files:
+            session = RenderSession(
+                schema_version="0.1",
+                session=SessionMeta(
+                    id=f"web_{short_sha}",
+                    name=f"{owner}/{repo}",
+                    source_type="github",
+                    source_ref=canonical_url,
+                    commit_sha=short_sha,
+                    dirty=False,
+                    is_demo=False,
+                    created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    stats=SessionStats(files_scanned=0, verified_edges=0, inferred_edges=0),
+                ),
+                containers=[],
+                nodes=[],
+                edges=[],
+                overrides=SessionOverrides(),
+            )
+        else:
+            session, _ = build_render_session(scan)
     except ValueError as exc:
         raise WorkerError("invalid_archive", str(exc)) from exc
 
@@ -337,28 +402,112 @@ def scan_extracted_repo(
     if errs:
         raise WorkerError("invalid_archive", f"Session validation failed: {'; '.join(errs)}")
 
+    analysis = {
+        "hld": compute_analysis(session, "hld"),
+        "lld": compute_analysis(session, "lld"),
+    }
+
     rules_report: dict[str, Any] | None = None
-    try:
-        rules = load_rules(dest_dir)
-        if rules is not None:
-            rules_report = evaluate_rules(session, rules, scope="hld")
-    except (FileNotFoundError, ValueError) as exc:
-        rules_report = {"passed": False, "config_found": True, "exit_code": 2, "error": str(exc), "checks": []}
+    if scan.files:
+        partial = bool(scan.truncated)
+        try:
+            rules = load_rules(dest_dir)
+            if rules is not None:
+                raw_report = evaluate_rules(session, rules, scope="hld")
+                if not bool(raw_report.get("passed")):
+                    status, passed, exit_code = "failed", False, 1
+                elif partial:
+                    status, passed, exit_code = "incomplete", False, 2
+                else:
+                    status, passed, exit_code = "passed", True, 0
+                rules_report = {
+                    **raw_report,
+                    "scope": "hld",
+                    "partial": partial,
+                    "status": status,
+                    "passed": passed,
+                    "exit_code": exit_code,
+                }
+        except (FileNotFoundError, ValueError) as exc:
+            rules_report = {
+                "scope": "hld",
+                "partial": partial,
+                "status": "incomplete",
+                "passed": False,
+                "config_found": True,
+                "exit_code": 2,
+                "error": str(exc),
+                "checks": [],
+            }
+
+    detected_unsupported_exts = (
+        [ext for ext, _ in sorted(stats.unsupported_exts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]]
+        if session.session.stats.files_scanned == 0
+        else []
+    )
 
     return {
         "session": session.model_dump(mode="json"),
+        "analysis": analysis,
         "rules_report": rules_report,
         "scan_meta": {
-            "total_code_files": stats.total_code_files,
+            "total_code_files": scan.total_code_files,
             "files_scanned": session.session.stats.files_scanned,
             "truncated": scan.truncated,
             "skipped_count": scan.skipped_count,
             "missing_packs": scan.missing_packs,
+            "supported_languages": sorted(p["label"] for p in PACK_CATALOG),
+            "detected_unsupported_exts": detected_unsupported_exts,
             "unpacked_files": stats.unpacked_files,
             "unpacked_bytes": stats.unpacked_bytes,
             "full_commit_sha": stats.pax_sha,
         },
     }
+
+
+def build_scan_payload_from_dir(
+    owner: str,
+    repo: str,
+    dest_dir: Path,
+    *,
+    pax_sha: str = "",
+    cache_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Build a full web scan payload from an already-extracted directory."""
+    root = dest_dir.resolve()
+    unpacked_files = 0
+    unpacked_bytes = 0
+    total_code_files = 0
+    unsupported_exts: dict[str, int] = {}
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if not is_blocked_dir(d))
+        for filename in sorted(filenames):
+            if is_blocked_file(filename):
+                continue
+            fp = Path(dirpath) / filename
+            try:
+                resolved = fp.resolve()
+                if fp.is_symlink() or not resolved.is_relative_to(root) or not resolved.is_file():
+                    continue
+                size = resolved.stat().st_size
+            except OSError:
+                continue
+            unpacked_files += 1
+            unpacked_bytes += size
+            suffix = fp.suffix.lower()
+            if suffix in PRIMARY_CODE_EXTS:
+                total_code_files += 1
+            elif suffix in UNSUPPORTED_CODE_EXTS:
+                unsupported_exts[suffix] = unsupported_exts.get(suffix, 0) + 1
+    stats = ExtractionStats(
+        entries=unpacked_files,
+        unpacked_files=unpacked_files,
+        unpacked_bytes=unpacked_bytes,
+        total_code_files=total_code_files,
+        pax_sha=pax_sha,
+        unsupported_exts=unsupported_exts,
+    )
+    return scan_extracted_repo(owner, repo, root, stats, cache_dir=cache_dir)
 
 
 def _apply_linux_limits(cfg: WebConfig) -> None:
@@ -405,7 +554,8 @@ def main(argv: list[str] | None = None) -> int:
             closer = getattr(response, "close", None)
             if closer:
                 closer()
-        payload = scan_extracted_repo(owner, repo, dest_dir, stats)
+        cache_dir = Path(cfg.treesitter_cache_dir) if cfg.treesitter_cache_dir else None
+        payload = scan_extracted_repo(owner, repo, dest_dir, stats, cache_dir=cache_dir)
     except WorkerError as exc:
         return _emit_error(exc.code, exc.message)
     except ValueError as exc:

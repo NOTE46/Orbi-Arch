@@ -53,6 +53,8 @@ class WebConfig:
             os.getenv("ORBI_ALLOWED_HOSTS", "127.0.0.1,localhost,testserver")
         )
     )
+    trust_proxy_header: str = field(default_factory=lambda: os.getenv("ORBI_TRUST_PROXY_HEADER", "").strip())
+    treesitter_cache_dir: str = field(default_factory=lambda: os.getenv("ORBI_TREESITTER_CACHE", "").strip())
     demos_dir: Path = DEFAULT_DEMOS_DIR
     ui_dist_dir: Path = DEFAULT_UI_DIST_DIR
 
