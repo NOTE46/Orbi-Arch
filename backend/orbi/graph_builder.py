@@ -598,7 +598,12 @@ def build_render_session(scan: ScanResult) -> tuple[RenderSession, StructuralIR]
     meta = SessionMeta(
         id=f"sess_{uuid.uuid4().hex[:8]}", name=scan.repo.repo_name, source_type=scan.repo.source_type, source_ref=scan.repo.source_ref,
         commit_sha=scan.repo.commit_sha, dirty=scan.repo.dirty, is_demo=False, created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        stats=SessionStats(files_scanned=len(nodes), verified_edges=len(all_edges), inferred_edges=0),
+        stats=SessionStats(
+            files_scanned=len(nodes),
+            verified_edges=len(all_edges),
+            inferred_edges=0,
+            total_code_files=scan.total_code_files if scan.truncated else None,
+        ),
     )
     session = RenderSession(schema_version="0.1", session=meta, containers=containers, nodes=nodes, edges=all_edges, overrides=SessionOverrides())
     errs = validate_session(session)

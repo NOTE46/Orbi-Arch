@@ -32,7 +32,7 @@ orbi-arch scan .
 | Subcommand | Purpose | Exit Codes |
 | --- | --- | --- |
 | `scan <path>` | Compute verified architecture metrics or launch the local UI (`--open`). | `0` success, `2` invalid path/port, missing `frontend/dist/index.html` with `--open`, or scan error |
-| `check <path>` | Evaluate `.orbiarch.toml` (or `--config`) architectural rules. | `0` pass or missing default config, `1` rule violation, `2` invalid/missing `--config`, missing required language packs, or scan error |
+| `check <path>` | Evaluate `.orbiarch.toml` (or `--config`) architectural rules. | `0` pass or missing default config, `1` rule violation, `2` invalid/missing `--config`, missing required language packs, partial scan (unless `--allow-partial`), or scan error |
 | `diff <ref_a> [ref_b]` | Compare verified graphs between two git refs (`ref_b` defaults to `HEAD`). | `0` success, `2` invalid ref, git error, or scan error |
 
 ANSI color output is enabled only when stdout is a TTY, `--no-color` is not set, and the `NO_COLOR` environment variable is unset. Progress messages from `--install-packs` and missing-pack warnings are always written to `stderr` so `--json` and `--format markdown` `stdout` stay pure.
@@ -79,18 +79,19 @@ The JSON output merges `compute_analysis(session, scope)` fields with a `session
 ## `orbi-arch check`
 
 ```bash
-orbi-arch check <path> [--config FILE] [--scope hld|lld] [--json] [--install-packs] [--no-color]
+orbi-arch check <path> [--config FILE] [--scope hld|lld] [--json] [--install-packs] [--allow-partial] [--no-color]
 ```
 
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--config` | `<path>/.orbiarch.toml` | Explicit path to a rules TOML file. Missing explicit `--config` exits `2`; missing default `.orbiarch.toml` skips checks and exits `0`. |
 | `--scope` | `hld` | Evaluation scope for `max_fan_out` and `forbid` rules (`max_cycles` always checks HLD + LLD combined). |
-| `--json` | off | Emit `{passed, config_found, exit_code, checks}`, or `{passed: false, config_found: true, exit_code: 2, missing_packs, error, checks: []}` when failing closed due to missing packs. |
+| `--json` | off | Emit `{passed, config_found, exit_code, partial, total_code_files, checks}`, or `{passed: false, config_found: true, exit_code: 2, missing_packs, error, checks: []}` when failing closed due to missing packs. |
 | `--install-packs` | off | Download missing language packs and re-scan once before evaluating rules. |
+| `--allow-partial` | off | Exit `0` when zero rules fail even if the scan hit the file cap (`MAX_SCAN_FILES`). Prints a warning to `stderr`. |
 | `--no-color` | off | Disable ANSI color escape codes. |
 
-When a rules config is present and required language packs are still missing (either without `--install-packs` or after an install failure), `orbi-arch check` **fails closed with exit `2`** instead of returning a false pass (`0`), naming the missing packs and suggesting `--install-packs` on `stderr` (or in `missing_packs`/`error` under `--json`).
+When a rules config is present and required language packs are still missing (either without `--install-packs` or after an install failure), `orbi-arch check` **fails closed with exit `2`** instead of returning a false pass (`0`), naming the missing packs and suggesting `--install-packs` on `stderr` (or in `missing_packs`/`error` under `--json`). Similarly, if the repository exceeds `MAX_SCAN_FILES` and no violations are found, `check` fails closed with exit `2` (`passed: false`, `partial: true`) unless `--allow-partial` is passed; violations within the scanned subset still exit `1`.
 
 Each item in `checks` includes `id`, `label`, `passed`, `detail`, `offending_nodes`, and `offending_edges`. Text mode prints up to 5 offending nodes and 5 offending edges per failing check. See [Rules & Metrics](rules-and-metrics.md) for the complete `.orbiarch.toml` schema.
 

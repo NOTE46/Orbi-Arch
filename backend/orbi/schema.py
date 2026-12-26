@@ -94,6 +94,7 @@ class SessionStats(BaseModel):
     files_scanned: int = 0
     verified_edges: int = 0
     inferred_edges: int = 0
+    total_code_files: int | None = None
 
 
 class SessionMeta(BaseModel):
@@ -164,6 +165,7 @@ class ScanResult(BaseModel):
     files: list[ScannedFile]
     skipped_count: int = 0
     truncated: bool = False
+    total_code_files: int = 0
     missing_packs: list[str] = Field(default_factory=list)
     python_package_dirs: list[str] = Field(default_factory=list)
     ts_base_urls: dict[str, str] = Field(default_factory=dict)

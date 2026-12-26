@@ -49,6 +49,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--scope", choices=("hld", "lld"), default="hld", help="Analysis scope (default: hld).")
     p_check.add_argument("--json", action="store_true", help="Emit JSON output.")
     p_check.add_argument("--install-packs", action="store_true", help="Download missing language packs before checking.")
+    p_check.add_argument("--allow-partial", action="store_true", help="Exit 0 when no rules fail even if the scan hit the file cap.")
     p_check.add_argument("--no-color", action="store_true", help="Disable ANSI colors.")
 
     p_diff = subs.add_parser("diff", help="Diff verified architecture graphs between two git refs.")
@@ -122,6 +123,8 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         print(f"  Commit:         {meta.commit_sha}{dirty_tag}")
         print(f"  Scope:          {args.scope}")
         print(f"  Files scanned:  {meta.stats.files_scanned}")
+        if meta.stats.total_code_files:
+            print(f"  Partial scan:   {meta.stats.files_scanned:,} of {meta.stats.total_code_files:,} files")
         print(f"  Verified edges: {meta.stats.verified_edges}")
         cyc_color = "31" if cycles else "32"
         print(f"  Cycles:         {_paint(str(len(cycles)), cyc_color, color)}")
@@ -167,6 +170,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         payload: dict[str, Any] = {
             **analysis,
             "missing_packs": missing_packs,
+            "total_code_files": meta.stats.total_code_files,
             "session": {
                 "id": meta.id,
                 "name": meta.name,
@@ -239,9 +243,33 @@ def _cmd_check(args: argparse.Namespace) -> int:
         return 2
 
     result = evaluate_rules(session, rules, args.scope)
+    partial = bool(session.session.stats.total_code_files)
+    total_code_files = session.session.stats.total_code_files
+    scanned_count = session.session.stats.files_scanned
+    passed = bool(result.get("passed"))
+
+    if not passed:
+        exit_code = 1
+    elif partial and not args.allow_partial:
+        exit_code = 2
+        passed = False
+    else:
+        exit_code = 0
+
+    result["partial"] = partial
+    result["total_code_files"] = total_code_files
+    result["passed"] = passed
+    result["exit_code"] = exit_code
+
     if args.json:
         print(json.dumps(result, indent=2))
-        return 0 if result.get("passed") else 1
+        if exit_code == 0 and partial and args.allow_partial:
+            print(
+                f"Warning: partial scan ({scanned_count:,} of {total_code_files:,} files); "
+                "unchecked files may contain violations.",
+                file=sys.stderr,
+            )
+        return exit_code
 
     color = _color_enabled(args.no_color)
     for chk in result.get("checks", []):
@@ -252,10 +280,29 @@ def _cmd_check(args: argparse.Namespace) -> int:
                 print(f"       node: {node}")
             for edge in chk.get("offending_edges", [])[:5]:
                 print(f"       edge: {edge}")
-    passed = bool(result.get("passed"))
-    summary = _paint("PASSED", "1;32", color) if passed else _paint("FAILED", "1;31", color)
-    print(f"Result: {summary}")
-    return 0 if passed else 1
+    if exit_code == 1:
+        if partial:
+            print(
+                f"Note: partial scan ({scanned_count:,} of {total_code_files:,} files).",
+                file=sys.stderr,
+            )
+        print(f"Result: {_paint('FAILED', '1;31', color)}")
+    elif exit_code == 2:
+        print(
+            f"Error: partial scan ({scanned_count:,} of {total_code_files:,} files); rules were not fully "
+            "checked. Re-run with --allow-partial to accept partial results.",
+            file=sys.stderr,
+        )
+        print(f"Result: {_paint('INCOMPLETE', '1;33', color)}")
+    else:
+        if partial and args.allow_partial:
+            print(
+                f"Warning: partial scan ({scanned_count:,} of {total_code_files:,} files); "
+                "unchecked files may contain violations.",
+                file=sys.stderr,
+            )
+        print(f"Result: {_paint('PASSED', '1;32', color)}")
+    return exit_code
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:
@@ -301,6 +348,11 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     elif args.format == "markdown":
         print(format_diff_markdown(result), end="")
     else:
+        if result.get("partial"):
+            print(
+                "Warning: partial scan — one or both refs exceeded the file cap; diff results may be incomplete.",
+                file=sys.stderr,
+            )
         color = _color_enabled(args.no_color)
         print(_paint(f"ORBI-ARCH Diff: {args.ref_a} -> {args.ref_b} ({args.scope})", "1;36", color))
         print(f"  Nodes:  +{len(result['added_nodes'])} / -{len(result['removed_nodes'])}")
