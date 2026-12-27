@@ -1,0 +1,16 @@
+# Keep container context lean; retain frontend/{package*.json,src}, web/{server,ui}, and backend/{requirements.txt,orbi}.
+.git
+**/.venv
+**/__pycache__
+*.pyc
+**/node_modules
+frontend/dist
+web/ui/dist
+backend/.cache
+backend/tests
+web/tests
+docs
+*.db
+*.sqlite*
+.env*
+start-orbi.ps1
