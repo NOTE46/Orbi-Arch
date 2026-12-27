@@ -32,6 +32,7 @@ from web.server.worker import (
 
 WEB_VERSION = "0.3.5"
 _DEMO_SLUG_RE = re.compile(r"^[a-z0-9-]+$")
+_DEMO_FILE_RE = re.compile(r"^[a-z0-9-]+\.json$")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _BACKEND_DIR = _REPO_ROOT / "backend"
 _ERROR_STATUS = {
@@ -266,13 +267,15 @@ def create_web_app(
         if not cfg.demos_dir.is_dir():
             return {"demos": []}
         slugs = sorted(
-            p.stem for p in cfg.demos_dir.glob("*.json") if p.is_file() and _DEMO_SLUG_RE.match(p.stem)
+            p.stem
+            for p in cfg.demos_dir.glob("*.json")
+            if p.is_file() and p.stem != "manifest" and _DEMO_SLUG_RE.match(p.stem)
         )
         return {"demos": slugs}
 
     @app.get("/api/demos/{slug}")
     def get_demo(slug: str) -> Response:
-        if not _DEMO_SLUG_RE.match(slug):
+        if slug == "manifest" or not _DEMO_SLUG_RE.match(slug):
             raise HTTPException(status_code=404, detail="Demo not found.")
         if not cfg.demos_dir.is_dir():
             raise HTTPException(status_code=404, detail="Demo not found.")
@@ -282,6 +285,19 @@ def create_web_app(
             raise HTTPException(status_code=404, detail="Demo not found.")
         return Response(content=target.read_bytes(), media_type="application/json")
 
+    @app.get("/demos/{filename}")
+    def get_demo_file(filename: str) -> Response:
+        if not _DEMO_FILE_RE.match(filename):
+            raise HTTPException(status_code=404, detail="Demo not found.")
+        for candidate_dir in (cfg.ui_dist_dir / "demos", cfg.demos_dir):
+            if not candidate_dir.is_dir():
+                continue
+            root = candidate_dir.resolve()
+            target = (root / filename).resolve()
+            if target.is_relative_to(root) and target.is_file():
+                return Response(content=target.read_bytes(), media_type="application/json")
+        raise HTTPException(status_code=404, detail="Demo not found.")
+
     ui_index = cfg.ui_dist_dir / "index.html"
     if ui_index.is_file():
         assets_dir = cfg.ui_dist_dir / "assets"
@@ -290,7 +306,7 @@ def create_web_app(
 
         @app.get("/{full_path:path}")
         def serve_ui(full_path: str):
-            if full_path.startswith("api/"):
+            if full_path.startswith(("api/", "demos/")) or full_path == "demos" or ".." in full_path.split("/"):
                 raise HTTPException(status_code=404, detail="Not found.")
             return FileResponse(ui_index)
 

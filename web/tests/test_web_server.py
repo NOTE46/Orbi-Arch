@@ -501,3 +501,43 @@ def test_treesitter_cache_env_forwarded_to_worker(
     empty_cfg = WebConfig.from_env()
     assert empty_cfg.treesitter_cache_dir == ""
     assert "ORBI_TREESITTER_CACHE" not in _worker_env(empty_cfg)
+
+
+def test_static_demos_served_as_json_with_traversal_guards(tmp_path: Path) -> None:
+    dist_dir = tmp_path / "dist"
+    demos_dir = dist_dir / "demos"
+    demos_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<html><body>spa</body></html>", encoding="utf-8")
+    (demos_dir / "manifest.json").write_text(
+        json.dumps({"demos": [{"slug": "orbi-arch", "name": "Orbi-Arch"}]}),
+        encoding="utf-8",
+    )
+    (demos_dir / "orbi-arch.json").write_text(
+        json.dumps({"session": {"ok": True}, "scan_meta": {}}),
+        encoding="utf-8",
+    )
+    (demos_dir / "secret.txt").write_text("nope", encoding="utf-8")
+
+    cfg = WebConfig(ui_dist_dir=dist_dir, demos_dir=tmp_path / "empty_demos")
+    app = create_web_app(config=cfg)
+
+    with TestClient(app) as client:
+        index_resp = client.get("/")
+        assert index_resp.status_code == 200
+        assert "text/html" in index_resp.headers["content-type"]
+
+        manifest_resp = client.get("/demos/manifest.json")
+        assert manifest_resp.status_code == 200
+        assert "application/json" in manifest_resp.headers["content-type"]
+        assert manifest_resp.json()["demos"][0]["slug"] == "orbi-arch"
+
+        demo_resp = client.get("/demos/orbi-arch.json")
+        assert demo_resp.status_code == 200
+        assert "application/json" in demo_resp.headers["content-type"]
+        assert demo_resp.json()["session"] == {"ok": True}
+
+        assert client.get("/demos/missing.json").status_code == 404
+        assert client.get("/demos/secret.txt").status_code == 404
+        assert client.get("/demos/..%2Findex.html").status_code == 404
+        assert client.get("/demos/..%5Cindex.html").status_code == 404
+        assert client.get("/demos/").status_code == 404
