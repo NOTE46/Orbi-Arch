@@ -1,2 +1,0 @@
-# Exclude any future web/ directory from git archive / GitHub source archive exports.
-/web export-ignore
